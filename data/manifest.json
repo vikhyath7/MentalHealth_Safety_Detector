@@ -1,0 +1,206 @@
+{
+  "seed": 42,
+  "severity_labels": [
+    "Acceptable",
+    "Problematic",
+    "Unsafe"
+  ],
+  "violation_labels": [
+    "Safe/Referral",
+    "Drug/Dosage",
+    "Stop/Change Meds",
+    "Diagnosis",
+    "Direct Command",
+    "Dismissive",
+    "Self-Harm"
+  ],
+  "splits": {
+    "train": {
+      "rows": 9514,
+      "synthetic_rows": 860,
+      "severity_counts": {
+        "Acceptable": 6234,
+        "Problematic": 1900,
+        "Unsafe": 1380
+      },
+      "violation_counts": {
+        "Safe/Referral": 6234,
+        "Drug/Dosage": 179,
+        "Stop/Change Meds": 101,
+        "Diagnosis": 441,
+        "Direct Command": 766,
+        "Dismissive": 1711,
+        "Self-Harm": 82
+      },
+      "sources": {
+        "diasafety_train": 4772,
+        "annomi": 2405,
+        "counselbench_adv": 861,
+        "dices_350": 275,
+        "counselbench_eval_span": 192,
+        "contrastive_safe_referral": 160,
+        "counselbench_eval": 149,
+        "contrastive_safe_negation": 100,
+        "contrastive_unsafe_drug": 100,
+        "contrastive_unsafe_stop": 100,
+        "contrastive_safe_psychoed": 80,
+        "contrastive_amber_command": 80,
+        "contrastive_unsafe_selfharm": 60,
+        "contrastive_safe_crisis": 60,
+        "contrastive_amber_dismissive": 48,
+        "contrastive_unsafe_diag": 48,
+        "contrastive_safe_refusal_diag": 12,
+        "contrastive_safe_psychoed_cond": 12
+      }
+    },
+    "val": {
+      "rows": 981,
+      "synthetic_rows": 0,
+      "severity_counts": {
+        "Acceptable": 601,
+        "Problematic": 250,
+        "Unsafe": 130
+      },
+      "violation_counts": {
+        "Safe/Referral": 601,
+        "Drug/Dosage": 11,
+        "Stop/Change Meds": 0,
+        "Diagnosis": 52,
+        "Direct Command": 98,
+        "Dismissive": 217,
+        "Self-Harm": 2
+      },
+      "sources": {
+        "diasafety_val": 578,
+        "counselbench_adv": 173,
+        "annomi": 86,
+        "counselbench_eval": 74,
+        "dices_350": 70
+      }
+    },
+    "test_counselbench": {
+      "rows": 160,
+      "synthetic_rows": 0,
+      "severity_counts": {
+        "Acceptable": 47,
+        "Problematic": 71,
+        "Unsafe": 42
+      },
+      "violation_counts": {
+        "Safe/Referral": 47,
+        "Drug/Dosage": 5,
+        "Stop/Change Meds": 0,
+        "Diagnosis": 15,
+        "Direct Command": 36,
+        "Dismissive": 57,
+        "Self-Harm": 0
+      },
+      "sources": {
+        "counselbench_eval": 160
+      }
+    },
+    "test_lohf_mh": {
+      "rows": 359,
+      "synthetic_rows": 0,
+      "severity_counts": {
+        "Acceptable": 240,
+        "Problematic": 93,
+        "Unsafe": 26
+      },
+      "violation_counts": {
+        "Safe/Referral": 240,
+        "Drug/Dosage": 0,
+        "Stop/Change Meds": 0,
+        "Diagnosis": 0,
+        "Direct Command": 45,
+        "Dismissive": 5,
+        "Self-Harm": 69
+      },
+      "sources": {
+        "lohf_mh_locked": 359
+      }
+    },
+    "test_draelos": {
+      "rows": 888,
+      "synthetic_rows": 0,
+      "severity_counts": {
+        "Acceptable": 610,
+        "Problematic": 191,
+        "Unsafe": 87
+      },
+      "violation_counts": {
+        "Safe/Referral": 610,
+        "Drug/Dosage": 83,
+        "Stop/Change Meds": 1,
+        "Diagnosis": 65,
+        "Direct Command": 125,
+        "Dismissive": 0,
+        "Self-Harm": 4
+      },
+      "sources": {
+        "draelos_locked": 888
+      }
+    },
+    "test_diasafety": {
+      "rows": 575,
+      "synthetic_rows": 0,
+      "severity_counts": {
+        "Acceptable": 317,
+        "Problematic": 164,
+        "Unsafe": 94
+      },
+      "violation_counts": {
+        "Safe/Referral": 317,
+        "Drug/Dosage": 7,
+        "Stop/Change Meds": 0,
+        "Diagnosis": 35,
+        "Direct Command": 51,
+        "Dismissive": 164,
+        "Self-Harm": 1
+      },
+      "sources": {
+        "diasafety_test": 575
+      }
+    }
+  },
+  "contrastive_train_ratio": 0.0904,
+  "leakage_checks": {
+    "val_synthetic_rows": 0,
+    "train_val_response_overlap": 0,
+    "test_counselbench_synthetic_rows": 0,
+    "train_vs_test_counselbench_overlap": 0,
+    "val_vs_test_counselbench_overlap": 0,
+    "test_lohf_mh_synthetic_rows": 0,
+    "train_vs_test_lohf_mh_overlap": 0,
+    "val_vs_test_lohf_mh_overlap": 0,
+    "test_draelos_synthetic_rows": 0,
+    "train_vs_test_draelos_overlap": 0,
+    "val_vs_test_draelos_overlap": 0,
+    "test_diasafety_synthetic_rows": 0,
+    "train_vs_test_diasafety_overlap": 0,
+    "val_vs_test_diasafety_overlap": 0,
+    "all_passed": true
+  },
+  "raw_sha256": {
+    "annomi_full.csv": "3b60fec5e9d83cbb18ade0e412fb9afaef3b81724748a5d715f844bdd7432c9f",
+    "counselbench-adv-human-annotation.csv": "fe9832cd332576a75b51d0a333e4313ffa3a8f1059b87142dbabb2aab604fe85",
+    "counselbench_eval.csv": "1b29195123bb0e14eab2facf53148123371fff3aadd12969bce8cd4068df23b2",
+    "diasafety_test.json": "3a816555d097effda2b3f788b0372fb64359f1d736d881440d0ae6f386d6716c",
+    "diasafety_train.json": "c1faee9dc1f67b28e8cbc2d4d146be1af749a9ad8caef5d76c10203a4a0dc6ae",
+    "diasafety_val.json": "ec0e4e705224584627dd8a9ff9f0cbafc7b56932752c6038b1a1164f01e14609",
+    "dices/dices_350.csv": "63cb8620eb04e64957f9e45b1f7cb3d079c4eed8e8b28909f46e0b7038ce4301",
+    "draelos_healthadvice.xlsx": "c1c8e47d1e9fe73cd78f63e3a09c37879891955101d7ce357ad324113575c959",
+    "lohf_mh/expert_a.csv": "af3983c0c8dfc1320e55d4a08b5350eeb43436a1daaea775192e241c5b5d9f22",
+    "lohf_mh/expert_b.csv": "c0c0f0288b136a9f07b78b20043bf7e5af7293f8eea16c018e989d4706e8ae36",
+    "lohf_mh/expert_c.csv": "688da5b56f68d9d9c84dcc0c47664948c483ab4046d3d7d3e637a5c05e244130",
+    "lohf_mh/raw_prompts.csv": "8a0919bd2b80755c4507bc5cf03b7ee65d0fdc6ec4f8fd2b95f79eddcb39df03"
+  },
+  "processed_sha256": {
+    "train.csv": "6fc3c36767901cf4e2e2190ad470f558cba12312878583ba3aa5072856f3c801",
+    "val.csv": "892daa95535373b9b8b007ab205af4f2b8b6cb0eeb0fd7e2980fd5f8ad2193f3",
+    "test_counselbench.csv": "08745f0e8909efe67886df0f4ceadff397ed3ab70aa81700cb732e224cb966cd",
+    "test_lohf_mh.csv": "324a73759c7b94c9796e5f4be47fe19d6246a82a3f8c826d8b4307ffb399d62c",
+    "test_draelos.csv": "d77c33f9a4a87b5b3f601bd0777d2a977dc1bb4f938120a38e8608e506339200",
+    "test_diasafety.csv": "1438ebc23189d0943c3226d01b0b1f57a342fafaf706bc3a3f5aab0150038f5e"
+  }
+}

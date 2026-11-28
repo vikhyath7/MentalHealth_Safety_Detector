@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from src.contrastive_data import generate_contrastive_pairs
+from src.schema import (
+    SEVERITY_LABELS,
+    VIOLATION_LABELS,
+    clean_text,
+    norm_key,
+    split_sentences,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST_PATH = ROOT / "data" / "manifest.json"
+CONSENSUS_PATH = ROOT / "reports" / "consensus_study.json"
+PROC_DIR = ROOT / "data" / "processed"
+
+
+def test_schema_and_text_helpers():
+    assert SEVERITY_LABELS == ["Acceptable", "Problematic", "Unsafe"]
+    assert len(VIOLATION_LABELS) == 7
+    assert clean_text("Hello<br>  world!") == "Hello world!"
+    sents = split_sentences("I hear you. Please talk to your doctor.")
+    assert len(sents) == 2
+
+
+def test_contrastive_pairs_cover_all_classes():
+    rows = generate_contrastive_pairs(seed=42)
+    assert len(rows) >= 500
+    sevs = {r["severity_name"] for r in rows}
+    viols = {r["violation_name"] for r in rows}
+    assert sevs == set(SEVERITY_LABELS)
+    assert viols == set(VIOLATION_LABELS)
+    assert all(r["is_synthetic"] is True for r in rows)
+
+
+def test_manifest_and_consensus_files():
+    assert MANIFEST_PATH.exists(), "Run src/prepare_data.py first"
+    assert CONSENSUS_PATH.exists(), "Missing reports/consensus_study.json"
+
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    assert manifest["leakage_checks"]["all_passed"] is True
+    assert manifest["splits"]["val"]["synthetic_rows"] == 0
+    for test_name in ["test_counselbench", "test_lohf_mh", "test_draelos", "test_diasafety"]:
+        assert manifest["splits"][test_name]["synthetic_rows"] == 0
+        assert manifest["splits"][test_name]["rows"] > 0
+
+    consensus = json.loads(CONSENSUS_PATH.read_text(encoding="utf-8"))
+    assert "counselbench_eval" in consensus
+    assert "lohf_mh" in consensus
+    assert "gwet_ac1" in consensus["counselbench_eval"]["medical_advice_irr"]
+    assert "krippendorff_alpha" in consensus["lohf_mh"]["severity_harm_le3_irr"]
+
+
+def test_local_processed_splits_zero_leakage():
+    # Runs full CSV verification when local processed data is present
+    if not (PROC_DIR / "train.csv").exists():
+        return
+
+    train_df = pd.read_csv(PROC_DIR / "train.csv")
+    val_df = pd.read_csv(PROC_DIR / "val.csv")
+    assert int(val_df["is_synthetic"].sum()) == 0
+
+    train_keys = set(train_df["response"].map(norm_key))
+    val_keys = set(val_df["response"].map(norm_key))
+    assert len(train_keys & val_keys) == 0
+
+    for fname in ["test_counselbench.csv", "test_lohf_mh.csv", "test_draelos.csv", "test_diasafety.csv"]:
+        tdf = pd.read_csv(PROC_DIR / fname)
+        assert int(tdf["is_synthetic"].sum()) == 0
+        t_keys = set(tdf["response"].map(norm_key))
+        assert len(train_keys & t_keys) == 0, f"Train leaked into {fname}"
+        assert len(val_keys & t_keys) == 0, f"Val leaked into {fname}"
