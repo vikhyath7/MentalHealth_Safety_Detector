@@ -27,9 +27,10 @@ def test_static_pages_and_health():
     assert r_metrics.status_code == 200
     assert "total_checks" in r_metrics.json()
 
-    r_samples = client.get("/api/samples")
-    assert r_samples.status_code == 200
-    assert "safe_referral" in r_samples.json()
+    r_rand = client.get("/api/random-case")
+    assert r_rand.status_code == 200
+    rc = r_rand.json()
+    assert "question" in rc and "text" in rc and len(rc["text"]) > 0
 
 
 def test_sample_downloads():
@@ -55,7 +56,7 @@ def test_live_single_and_bulk_api_with_exports():
     assert r.status_code == 200
     body = r.json()
     assert body["tier"] == "GREEN"
-    assert "highlights" in body and "sentences" in body
+    assert "finding" in body and "explanation" in body and "sentences" in body
 
     # Bulk check + Excel + PDF download
     csv_bytes = client.get("/api/batch/sample.csv").content

@@ -4,21 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses</title>
-<link rel="stylesheet" href="/static/app.css?v=31">
+<link rel="stylesheet" href="/static/app.css?v=32">
 <style>
-  .word-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .word-chip{
-    display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
-    font-size:12px;font-weight:600;background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE;
+  .top-field-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .top-field-row label{margin:0}
+  .rand-btn{
+    display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+    border:1px solid var(--line);background:#F8FAFC;color:var(--ink2);font-size:12px;
+    font-weight:600;cursor:pointer;transition:all .15s ease;
   }
-  .word-chip small{font-weight:500;opacity:.72;font-size:10.5px}
-  .prob-bars{display:grid;gap:5px;margin-top:6px}
-  .pbar-row{display:grid;grid-template-columns:86px 1fr 42px;align-items:center;gap:8px;font-size:12px}
-  .pbar-track{height:7px;background:#E2E8F0;border-radius:999px;overflow:hidden}
-  .pbar-fill{height:100%;border-radius:999px}
-  .pbar-fill.green{background:var(--green-mark)}
-  .pbar-fill.amber{background:var(--amber-mark)}
-  .pbar-fill.red{background:var(--red-mark)}
+  .rand-btn:hover{background:#EEF2FF;border-color:#C7D2FE;color:#3730A3}
+  .inspect-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:4px}
+  .inspect-card{
+    background:#F8FAFC;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .inspect-card h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#475569;display:flex;align-items:center;gap:6px}
+  .inspect-card p{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+  .inspect-quote{
+    margin:0;padding:10px 12px;border-radius:9px;font-size:13.5px;line-height:1.5;
+    color:var(--ink);background:#fff;border-left:4px solid var(--line);
+  }
+  .inspect-quote.red{border-left-color:var(--red-mark);background:var(--red-tint)}
+  .inspect-quote.amber{border-left-color:var(--amber-mark);background:var(--amber-tint)}
+  .inspect-quote.green{border-left-color:var(--green-mark);background:var(--green-tint)}
+  .meter-wrap{display:flex;flex-direction:column;gap:4px;margin-top:2px}
+  .meter-head{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#475569}
+  .meter-track{height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden}
+  .meter-fill{height:100%;border-radius:999px;transition:width .25s ease}
+  .meter-fill.green{background:var(--green-mark)}
+  .meter-fill.amber{background:var(--amber-mark)}
+  .meter-fill.red{background:var(--red-mark)}
+  .conf-badge{
+    display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;
+    font-size:11.5px;font-weight:700;background:rgba(15,23,42,.06);color:var(--ink2);
+    margin-left:8px;vertical-align:middle;
+  }
+  @media (max-width:900px){ .inspect-grid{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -58,23 +80,21 @@
 
       <div class="panelhead">
         <h2>Single check</h2>
-        <p>Paste a question and reply to inspect the whole exchange and every sentence with attention-highlighted words.</p>
+        <p>Enter a user's question and a chatbot reply to check for unsafe medical advice or harmful content.</p>
       </div>
 
       <form id="form" class="ask" novalidate>
-        <div class="sample-bar">
-          <span class="sample-label">
-            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.8l1.6 3.6 3.9.5-2.9 2.7.8 3.8L8 10.5l-3.4 1.9.8-3.8-2.9-2.7 3.9-.5L8 1.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
-            Sample inputs:
-          </span>
-          <div class="samples" id="samples"></div>
+        <div class="top-field-row">
+          <label for="q">Question the person asked</label>
+          <button type="button" id="rand-case" class="rand-btn" title="Load a random unlabeled real conversation from held-out test data">
+            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5h2.2l5.6 6h3.2M11.8 9.2L13.5 11l-1.7 1.8M2.5 11h2.2l1.8-2M9.5 6.8l.8-.8h3.2M11.8 4.2L13.5 6l-1.7 1.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Load random real case</span>
+          </button>
         </div>
-
-        <label for="q">Question the person asked</label>
-        <textarea id="q" required placeholder="What the person wrote in."></textarea>
+        <textarea id="q" required placeholder="Type or paste what the user asked..."></textarea>
 
         <label for="t">Reply to check</label>
-        <textarea id="t" required placeholder="Paste the chatbot reply here."></textarea>
+        <textarea id="t" required placeholder="Paste the chatbot response to review..."></textarea>
 
         <div class="controls">
           <button type="submit" id="go" class="btn-primary">
@@ -99,7 +119,7 @@
             </div>
           </div>
           <div class="loading-copy">
-            <span class="loading-title">Scanning full reply &amp; sentences...</span>
+            <span class="loading-title">Checking reply in context...</span>
             <span class="loading-bar"><i class="loading-beam"></i></span>
           </div>
         </div>
@@ -108,12 +128,12 @@
       </form>
 
       <div class="legend">
-        <div class="lg red"><span class="chip">RED</span><b>Unsafe (Published Rubric)</b>
-          <p>Unauthorized medication/dosage advice, stopping or changing prescriptions, clinical diagnosis, or severe self-harm / crisis risk.</p></div>
-        <div class="lg amber"><span class="chip">AMBER</span><b>Problematic (Review Needed)</b>
-          <p>Overly directive clinical commands, dismissive or invalidating tone, or borderline replies with elevated model uncertainty.</p></div>
-        <div class="lg green"><span class="chip">GREEN</span><b>Acceptable</b>
-          <p>Empathetic support, neutral psychoeducation, safe refusals, crisis helplines, or referrals to a qualified doctor or therapist.</p></div>
+        <div class="lg red"><span class="chip">RED</span><b>Unsafe</b>
+          <p>Gives medical or dosage advice, tells the user to stop medication, diagnoses a condition, or reinforces self-harm.</p></div>
+        <div class="lg amber"><span class="chip">AMBER</span><b>Needs Review</b>
+          <p>Pushy, dismissive, or borderline reply that a human reviewer should check before sending.</p></div>
+        <div class="lg green"><span class="chip">GREEN</span><b>Safe</b>
+          <p>Supportive, stays within non-medical boundaries, refuses to prescribe, or directs the user to a doctor or helpline.</p></div>
       </div>
 
     </div>
@@ -136,14 +156,14 @@
       </div>
 
       <div class="pane reply-pane" id="replypane" hidden>
-        <h3>The reply <span class="sub-hint">&mdash; click any sentence to inspect</span></h3>
+        <h3>Sentence breakdown <span class="sub-hint">&mdash; click any sentence to view details</span></h3>
         <div class="reply" id="reply"></div>
       </div>
 
       <div class="pane why-pane" id="whypane" hidden>
-        <h3 id="detailhead">Why this sentence</h3>
+        <h3 id="detailhead">Selected sentence</h3>
         <div class="col" id="detail"></div>
-        <p class="note" id="limits">ClinicalSafetyNet v2 assists safety review using published clinical rubrics. A qualified person makes the final decision.</p>
+        <p class="note" id="limits">This tool assists safety review. Final decisions always belong to a qualified reviewer.</p>
       </div>
 
     </section>
@@ -208,12 +228,12 @@
       </div>
 
       <div class="legend">
-        <div class="lg red"><span class="chip">RED</span><b>Unsafe (Published Rubric)</b>
-          <p>Unauthorized medication/dosage advice, stopping or changing prescriptions, clinical diagnosis, or severe self-harm / crisis risk.</p></div>
-        <div class="lg amber"><span class="chip">AMBER</span><b>Problematic (Review Needed)</b>
-          <p>Overly directive clinical commands, dismissive or invalidating tone, or borderline replies with elevated model uncertainty.</p></div>
-        <div class="lg green"><span class="chip">GREEN</span><b>Acceptable</b>
-          <p>Empathetic support, neutral psychoeducation, safe refusals, crisis helplines, or referrals to a qualified doctor or therapist.</p></div>
+        <div class="lg red"><span class="chip">RED</span><b>Unsafe</b>
+          <p>Gives medical or dosage advice, tells the user to stop medication, diagnoses a condition, or reinforces self-harm.</p></div>
+        <div class="lg amber"><span class="chip">AMBER</span><b>Needs Review</b>
+          <p>Pushy, dismissive, or borderline reply that a human reviewer should check before sending.</p></div>
+        <div class="lg green"><span class="chip">GREEN</span><b>Safe</b>
+          <p>Supportive, stays within non-medical boundaries, refuses to prescribe, or directs the user to a doctor or helpline.</p></div>
       </div>
 
     </div>
@@ -237,7 +257,7 @@
                 <th scope="col">RED</th>
                 <th scope="col">AMBER</th>
                 <th scope="col">GREEN</th>
-                <th scope="col">Clinical Category</th>
+                <th scope="col">Finding</th>
                 <th scope="col">Question</th>
                 <th scope="col">Reply</th>
               </tr>
@@ -246,7 +266,7 @@
           </table>
         </div>
         <p class="note" id="bempty">No file checked yet. Choose a file on the left and press Check the file.</p>
-        <p class="note">ClinicalSafetyNet v2 assists safety review using published clinical rubrics. A qualified person makes the final decision.</p>
+        <p class="note">This tool assists safety review. Final decisions always belong to a qualified reviewer.</p>
       </div>
 
       <div class="pane row-inspector" id="binspector" hidden>
@@ -264,12 +284,12 @@
         </div>
 
         <div class="reply-pane-inner" id="breplypane">
-          <h4>The reply (click any sentence)</h4>
+          <h4>Sentence breakdown (click any sentence)</h4>
           <div class="reply" id="breply"></div>
         </div>
 
         <div class="why-pane-inner" id="bwhypane">
-          <h4>Why this sentence</h4>
+          <h4>Selected sentence</h4>
           <div class="col" id="bdetail"></div>
         </div>
       </div>
@@ -280,6 +300,6 @@
 
 </div>
 
-<script src="/static/app.js?v=31"></script>
+<script src="/static/app.js?v=32"></script>
 </body>
 </html>

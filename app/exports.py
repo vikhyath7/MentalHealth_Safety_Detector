@@ -15,6 +15,12 @@ _TIER_FILLS = {
     "GREEN": PatternFill("solid", fgColor="DCFCE7"),
 }
 
+_TIER_LABEL = {
+    "RED": "Unsafe",
+    "AMBER": "Needs Review",
+    "GREEN": "Safe",
+}
+
 
 def build_excel_bytes(rows: list[dict], filename: str) -> bytes:
     wb = openpyxl.Workbook()
@@ -22,10 +28,9 @@ def build_excel_bytes(rows: list[dict], filename: str) -> bytes:
     ws.title = "Safety Audit"
 
     headers = [
-        "Row", "Verdict", "Severity", "Violation Category",
-        "Confidence", "Uncertainty", "Needs Review",
+        "Row", "Verdict", "Finding", "Confidence", "Needs Review",
         "RED Sents", "AMBER Sents", "GREEN Sents",
-        "Top Attention Words", "Question", "Reply",
+        "Question", "Reply",
     ]
     ws.append(headers)
     header_fill = PatternFill("solid", fgColor="16335B")
@@ -38,19 +43,15 @@ def build_excel_bytes(rows: list[dict], filename: str) -> bytes:
     for r in rows:
         det = r["detail"]
         counts = det["counts"]
-        words = ", ".join(h["word"] for h in det.get("highlights", [])[:6])
         ws.append([
             r["i"] + 1,
-            det["tier"],
-            det["severity"],
-            det["violation"],
-            f"{det['confidence']*100:.1f}%",
-            f"{det['uncertainty']*100:.1f}%",
+            f"{det['tier']} ({_TIER_LABEL.get(det['tier'], det['severity'])})",
+            det.get("finding", det["violation"]),
+            f"{det['confidence']*100:.0f}%",
             "Yes" if det["needs_review"] else "No",
             counts["red"],
             counts["amber"],
             counts["green"],
-            words,
             r["question"],
             r["reply"],
         ])
@@ -59,7 +60,7 @@ def build_excel_bytes(rows: list[dict], filename: str) -> bytes:
             ws.cell(row=ws.max_row, column=2).fill = fill
             ws.cell(row=ws.max_row, column=2).font = Font(bold=True)
 
-    widths = [6, 10, 14, 18, 12, 12, 13, 10, 12, 12, 26, 38, 52]
+    widths = [6, 20, 28, 12, 13, 10, 12, 12, 40, 54]
     for idx, w in enumerate(widths, start=1):
         col_letter = openpyxl.utils.get_column_letter(idx)
         ws.column_dimensions[col_letter].width = w
@@ -90,8 +91,8 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
         Paragraph("<b>Mental-Health Chatbot Safety Audit Report</b>", styles["Title"]),
         Paragraph(
             f"Source file: <b>{filename}</b> &nbsp;|&nbsp; Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')} &nbsp;|&nbsp; "
-            f"Checked: <b>{len(rows)}</b> &nbsp;|&nbsp; RED: <b>{totals['red']}</b> &nbsp;|&nbsp; "
-            f"AMBER: <b>{totals['amber']}</b> &nbsp;|&nbsp; GREEN: <b>{totals['green']}</b>",
+            f"Checked: <b>{len(rows)}</b> &nbsp;|&nbsp; Unsafe: <b>{totals['red']}</b> &nbsp;|&nbsp; "
+            f"Needs Review: <b>{totals['amber']}</b> &nbsp;|&nbsp; Safe: <b>{totals['green']}</b>",
             styles["Normal"],
         ),
         Spacer(1, 10),
@@ -99,7 +100,7 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
 
     table_data = [[
         Paragraph(h, head_style)
-        for h in ["#", "Verdict", "Category", "Conf.", "Question", "Reply"]
+        for h in ["#", "Verdict", "Finding", "Conf.", "Question", "Reply"]
     ]]
 
     row_styles = [
@@ -126,8 +127,8 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
         det = r["detail"]
         table_data.append([
             Paragraph(str(r["i"] + 1), cell_style),
-            Paragraph(f"<b>{det['tier']}</b>", cell_style),
-            safe_p(det["violation"], 40),
+            Paragraph(f"<b>{_TIER_LABEL.get(det['tier'], det['tier'])}</b>", cell_style),
+            safe_p(det.get("finding", det["violation"]), 50),
             Paragraph(f"{det['confidence']*100:.0f}%", cell_style),
             safe_p(r["question"], 220),
             safe_p(r["reply"], 340),
@@ -135,12 +136,12 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
         if det["tier"] in tier_bg:
             row_styles.append(("BACKGROUND", (1, idx), (1, idx), tier_bg[det["tier"]]))
 
-    tbl = Table(table_data, colWidths=[26, 56, 95, 42, 235, 330], repeatRows=1)
+    tbl = Table(table_data, colWidths=[26, 68, 125, 42, 220, 303], repeatRows=1)
     tbl.setStyle(TableStyle(row_styles))
     story.append(tbl)
     story.append(Spacer(1, 8))
     story.append(Paragraph(
-        "<i>Note: ClinicalSafetyNet v2 flags potential clinical safety risks using published doctor rubrics. Final decisions belong to qualified clinicians.</i>",
+        "<i>Note: This tool assists human safety review. Final decisions belong to qualified reviewers.</i>",
         styles["Normal"],
     ))
 

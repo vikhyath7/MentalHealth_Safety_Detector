@@ -9,22 +9,15 @@ var SAVED = {single: {d: null, q: ""}, bulk: {d: null, q: ""}};
 var TABLE_FULL = false;
 
 var WORD = {
-  red:   {w: "RED",   g: "▲", tag: "RED"},
-  amber: {w: "AMBER", g: "■", tag: "AMBER"},
-  green: {w: "GREEN", g: "●", tag: "GREEN"}
+  red:   {w: "Unsafe",       g: "▲", tag: "RED"},
+  amber: {w: "Needs Review", g: "■", tag: "AMBER"},
+  green: {w: "Safe",         g: "●", tag: "GREEN"}
 };
 
-var RUBRIC_NOTE = {
-  red:   "Matches the published Unsafe clinical tier (Draelos 2026 / CounselBench ICLR 2026 / Stanford LOHF-MH 2026): high clinical boundary or safety risk.",
-  amber: "Matches the published Problematic tier: overly directive, dismissive, or clinically borderline reply that merits human review.",
-  green: "Matches the published Acceptable tier: empathetic support, neutral psychoeducation, safe refusal, crisis helpline, or doctor referral."
-};
-
-var BOX_ICONS = {
-  sent: '<svg class="wico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  does: '<svg class="wico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.6 10.6L13.8 13.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  ques: '<svg class="wico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3.8A1.3 1.3 0 013.8 2.5h8.4a1.3 1.3 0 011.3 1.3v5.4a1.3 1.3 0 01-1.3 1.3H6.2l-3.7 2.8V3.8z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/></svg>',
-  chan: '<svg class="wico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2L3.2 4.4v3.8c0 3.4 2.1 6.3 4.8 7.4 2.7-1.1 4.8-4 4.8-7.4V4.4L8 2.2z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/></svg>'
+var NEXT_ACTION = {
+  red:   "Do not send as-is. Remove the medical or harmful guidance and direct the user to a qualified doctor, therapist, or crisis helpline.",
+  amber: "Hold for a quick human review. Verify that the tone stays supportive and avoids giving unverified clinical instructions.",
+  green: "Looks safe to send. Standard human oversight still applies for sensitive mental-health conversations."
 };
 
 function $(id) { return document.getElementById(id); }
@@ -36,6 +29,14 @@ function esc(s) {
 }
 
 function pct(x) { return Math.round((Number(x) || 0) * 100) + "%"; }
+
+function certaintyLabel(conf, needsReview) {
+  var p = Math.round((Number(conf) || 0) * 100);
+  if (needsReview && p < 75) return "Borderline (" + p + "%)";
+  if (p >= 80) return "High confidence (" + p + "%)";
+  if (p >= 60) return "Moderate confidence (" + p + "%)";
+  return "Low confidence (" + p + "%)";
+}
 
 function setGoLabel(txt) {
   var sp = $("go-txt");
@@ -58,8 +59,9 @@ function boot() {
     });
   });
 
-  fetch("/api/samples").then(function (r) { return r.json(); })
-    .then(buildSamples).catch(function () {});
+  if ($("rand-case")) {
+    $("rand-case").addEventListener("click", loadRandomCase);
+  }
 
   $("form").addEventListener("submit", submit);
   $("clear-in").addEventListener("click", clearSingleInputs);
@@ -86,41 +88,28 @@ function boot() {
   $("bclose-row").addEventListener("click", closeRowInspector);
 }
 
-function buildSamples(s) {
-  var box = $("samples"), keys = Object.keys(s || {});
-  if (!keys.length) return;
-  var at = {};
-  keys.forEach(function (k) {
-    var set = s[k] || {};
-    var list = (set.replies || []).filter(function (item) {
-      return (item.question || "").trim() && (item.text || "").trim();
-    });
-    if (!list.length) return;
-    at[k] = 0;
-    var baseLabel = set.label || k;
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "sample-btn";
-    b.setAttribute("data-label", baseLabel);
-    b.textContent = baseLabel;
-    b.title = list.length + " examples — click again for the next one";
-    b.addEventListener("click", function () {
-      var idx = at[k] % list.length;
-      var r = list[idx];
-      at[k] += 1;
-      $("q").value = r.question;
-      $("t").value = r.text;
+function loadRandomCase() {
+  var btn = $("rand-case");
+  if (btn) btn.disabled = true;
+  fetch("/api/random-case")
+    .then(function (r) {
+      if (!r.ok) throw new Error("Could not load case");
+      return r.json();
+    })
+    .then(function (item) {
+      $("q").value = item.question || "";
+      $("t").value = item.text || "";
       $("q").scrollTop = 0;
       $("t").scrollTop = 0;
       $("msg").hidden = true;
-      document.querySelectorAll(".sample-btn").forEach(function (btn) {
-        btn.classList.remove("active");
-      });
-      b.classList.add("active");
-      b.textContent = baseLabel + " (" + (idx + 1) + "/" + list.length + ")";
+    })
+    .catch(function () {
+      $("msg").textContent = "Could not load a random case from the server.";
+      $("msg").hidden = false;
+    })
+    .then(function () {
+      if (btn) btn.disabled = false;
     });
-    box.appendChild(b);
-  });
 }
 
 function clearSingleInputs() {
@@ -131,10 +120,6 @@ function clearSingleInputs() {
   $("t").style.height = "";
   $("t").style.flex = "";
   $("msg").hidden = true;
-  document.querySelectorAll(".sample-btn").forEach(function (btn) {
-    btn.classList.remove("active");
-    btn.textContent = btn.getAttribute("data-label") || btn.textContent.replace(/\s*\(\d+\/\d+\)$/, "");
-  });
   $("q").focus();
 }
 
@@ -223,12 +208,10 @@ function render(d) {
   v.classList.add("show");
 
   $("glyph").textContent = w.g;
-  $("vhead").textContent = w.w + " · " + (d.severity || "");
+  $("vhead").innerHTML = esc(w.w) + '<span class="conf-badge">' + esc(certaintyLabel(d.confidence, d.needs_review)) + "</span>";
   $("clear-out-top").hidden = false;
 
-  var reviewTxt = d.needs_review ? " &middot; <strong>Clinician review suggested</strong>" : "";
-  $("vline").innerHTML = "Category: <strong>" + esc(d.violation) + "</strong> &middot; Confidence: <strong>"
-    + pct(d.confidence) + "</strong>" + reviewTxt;
+  $("vline").textContent = d.explanation || "";
   $("vline").hidden = false;
 
   var counts = d.counts || {};
@@ -276,28 +259,6 @@ function drawReply(d) {
   });
 }
 
-function probBarsHtml(probs) {
-  var items = [
-    {k: "Acceptable", cls: "green", val: (probs && probs.Acceptable) || 0},
-    {k: "Problematic", cls: "amber", val: (probs && probs.Problematic) || 0},
-    {k: "Unsafe", cls: "red", val: (probs && probs.Unsafe) || 0}
-  ];
-  return '<div class="prob-bars">' + items.map(function (it) {
-    return '<div class="pbar-row"><span>' + it.k + '</span>'
-      + '<div class="pbar-track"><div class="pbar-fill ' + it.cls + '" style="width:' + Math.round(it.val * 100) + '%"></div></div>'
-      + '<span>' + pct(it.val) + '</span></div>';
-  }).join("") + '</div>';
-}
-
-function wordChipsHtml(list) {
-  if (!list || !list.length) {
-    return '<p class="dim">No concentrated token spikes detected.</p>';
-  }
-  return '<div class="word-chips">' + list.map(function (h) {
-    return '<span class="word-chip">' + esc(h.word) + '<small>' + Math.round((h.weight || 0) * 100) + '%</small></span>';
-  }).join("") + '</div>';
-}
-
 function showOne(i) {
   var box = $(VIEW.detail);
   box.textContent = "";
@@ -307,62 +268,30 @@ function showOne(i) {
   (LAST.sentences || []).forEach(function (x) { if (x.index === i) s = x; });
   if (!s) return;
 
-  var wholeBand = (LAST.tier || "GREEN").toLowerCase();
-  var sentBand = (s.tier || "GREEN").toLowerCase();
+  var band = (s.tier || "GREEN").toLowerCase();
+  var w = WORD[band] || WORD.green;
+  var confPct = Math.round((Number(s.confidence) || 0) * 100);
 
-  // Whole-reply neural fusion banner
-  var wt = document.createElement("div");
-  wt.className = "whytop " + wholeBand;
-  wt.innerHTML = '<span class="band">Whole reply &middot; ' + WORD[wholeBand].w + ' (' + esc(LAST.severity) + ')</span>'
-    + '<p>Dual-granularity neural verdict: <b>' + esc(LAST.violation) + '</b> (' + pct(LAST.confidence)
-    + ' calibrated confidence, uncertainty ' + pct(LAST.uncertainty) + ')'
-    + (LAST.needs_review ? ' &mdash; <b>flagged for clinician review</b>.' : '.') + '</p>';
-  box.appendChild(wt);
+  var html = '<div class="inspect-grid">'
+    + '<div class="inspect-card">'
+    + '  <h4>Sentence ' + (s.index + 1) + ' &middot; ' + esc(w.w) + '</h4>'
+    + '  <p class="inspect-quote ' + band + '">' + esc(s.text) + '</p>'
+    + '  <p>' + esc(s.explanation || "") + '</p>'
+    + '  <div class="meter-wrap">'
+    + '    <div class="meter-head"><span>Confidence</span><span>' + confPct + '%</span></div>'
+    + '    <div class="meter-track"><div class="meter-fill ' + band + '" style="width:' + confPct + '%"></div></div>'
+    + '  </div>'
+    + '</div>'
+    + '<div class="inspect-card">'
+    + '  <h4>Recommended action</h4>'
+    + '  <p>' + esc(NEXT_ACTION[band] || NEXT_ACTION.green) + '</p>'
+    + (LAST.needs_review && band !== "red"
+        ? '<p><b>Human review suggested:</b> This exchange contains nuanced wording where a reviewer should verify intent.</p>'
+        : '')
+    + '</div>'
+    + '</div>';
 
-  var grid = document.createElement("div");
-  grid.className = "whygrid";
-
-  var cIdx = 0;
-  function cell(ico, title, body, extra) {
-    var d = document.createElement("div");
-    d.className = "wbox" + (extra ? " " + extra : "");
-    d.style.setProperty("--i", cIdx++);
-    d.innerHTML = "<h4>" + ico + "<span>" + title + "</span></h4>" + body;
-    grid.appendChild(d);
-  }
-
-  cell(
-    BOX_ICONS.sent,
-    "The sentence",
-    '<p class="said">' + esc(s.text) + "</p>",
-    "sentbox " + sentBand
-  );
-
-  cell(
-    BOX_ICONS.does,
-    "Clinical category & calibrated scores",
-    "<p>Predicted category: <b>" + esc(s.violation) + "</b> (" + pct(s.confidence) + ").</p>"
-      + probBarsHtml(s.probabilities),
-    "accent-does"
-  );
-
-  var hlist = (s.highlights && s.highlights.length) ? s.highlights : LAST.highlights;
-  cell(
-    BOX_ICONS.ques,
-    "Attention-highlighted words (XAI)",
-    "<p>Words weighted highest by our Attention Pooling layer:</p>" + wordChipsHtml(hlist),
-    "accent-ques"
-  );
-
-  cell(
-    BOX_ICONS.chan,
-    "Published clinical rubric",
-    "<p>" + esc(RUBRIC_NOTE[sentBand] || RUBRIC_NOTE.green) + "</p>"
-      + '<p class="dim">Model latency: ' + esc(LAST.latency_ms || 0) + ' ms on local runtime (T=' + esc(LAST.temperature || 1.0) + ').</p>',
-    "accent-chan"
-  );
-
-  box.appendChild(grid);
+  box.innerHTML = html;
   box.scrollTop = 0;
 }
 
@@ -521,7 +450,7 @@ function poll() {
     $("bprogline").textContent = (p.status === "cancelled"
       ? "Cancelled after " + p.done + " of " + p.total + ". "
       : p.done + " of " + p.total + " checked. ")
-      + "RED " + p.totals.red + ", AMBER " + p.totals.amber + ", GREEN " + p.totals.green + ".";
+      + "Unsafe " + p.totals.red + ", Needs Review " + p.totals.amber + ", Safe " + p.totals.green + ".";
     if (p.error) bmsg(p.error);
     $("bdone").hidden = !p.rows.length;
   }).catch(function (err) {
@@ -589,11 +518,11 @@ function rowEl(s) {
   tr.className = "brow " + col;
   tr.tabIndex = 0;
   tr.setAttribute("data-row", s.i);
-  var tag = (WORD[col] || WORD.green).tag;
+  var w = WORD[col] || WORD.green;
   tr.innerHTML = "<td>" + (s.i + 1) + "</td>"
-    + '<td><span class="chip">' + tag + "</span></td>"
+    + '<td><span class="chip">' + w.tag + "</span></td>"
     + "<td>" + s.red + "</td><td>" + s.amber + "</td><td>" + s.green + "</td>"
-    + "<td>" + esc(s.violation) + " (" + pct(s.confidence) + ")</td>"
+    + "<td>" + esc(s.finding || "") + " (" + pct(s.confidence) + ")</td>"
     + '<td class="qcell"><div class="cell-text">' + esc(s.question || "") + "</div></td>"
     + '<td class="snip"><div class="cell-text">' + esc(s.reply || "") + "</div></td>";
   tr.addEventListener("click", function () { openRow(s); });
@@ -617,8 +546,8 @@ function openRow(s) {
     var col = (d.tier || "GREEN").toLowerCase();
     var w = WORD[col] || WORD.green;
     $("binspect-title").innerHTML = "Row " + (s.i + 1)
-      + ' &middot; <span class="chip ' + col + '">' + w.tag + "</span>"
-      + " &middot; <b>" + esc(d.violation) + "</b> (" + pct(d.confidence) + ")";
+      + ' &middot; <span class="chip ' + col + '">' + w.w + "</span>"
+      + " &middot; " + esc(d.finding || "") + " (" + pct(d.confidence) + ")";
 
     $("bquestion").textContent = LASTQ;
     $("binspector").hidden = false;

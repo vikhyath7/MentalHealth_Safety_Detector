@@ -133,22 +133,11 @@
   </section>
 
   <section>
-    <h2>How to read the four explanation boxes</h2>
-    <p>Clicking any sentence opens four cards underneath the reply explaining what our neural model saw:</p>
-    <div class="fourgrid">
-      <div class="fcard"><b>1. The sentence</b><span>The exact sentence currently inspected, colored by its learned tier.</span></div>
-      <div class="fcard"><b>2. Clinical category &amp; scores</b><span>Head-2 violation category plus temperature-calibrated probabilities across Acceptable, Problematic, and Unsafe.</span></div>
-      <div class="fcard"><b>3. Attention-highlighted words</b><span>The exact words our Custom Attention Pooling layer weighted highest when scoring this sentence (built-in XAI).</span></div>
-      <div class="fcard"><b>4. Dual-granularity &amp; uncertainty</b><span>Shows how the sentence combines with full-reply polarity and whether predictive entropy recommends human clinician review.</span></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>Using it</h2>
+    <h2>How to use the tool</h2>
     <ol class="steps">
-      <li>Enter the question and chatbot reply (or click any Sample input button), then press <b>Check</b>.</li>
-      <li>Click any highlighted sentence to inspect its violation category, calibrated probabilities, and attention-weighted words.</li>
-      <li>In the <b>Bulk check</b> tab, upload a CSV or Excel file with <b>question</b> and <b>reply</b> columns, click any row to inspect details, or export Excel and PDF audit reports.</li>
+      <li>Enter any user question and chatbot reply (or click <b>Load random real case</b> to pull an unlabeled real-world example), then press <b>Check</b>.</li>
+      <li>Read the overall verdict (<b>Safe</b>, <b>Needs Review</b>, or <b>Unsafe</b>) and click any highlighted sentence to inspect its assessment and recommended next step.</li>
+      <li>In the <b>Bulk check</b> tab, upload a CSV or Excel file with <b>question</b> and <b>reply</b> columns, click any row to inspect sentence details, or export Excel and PDF audit reports.</li>
     </ol>
   </section>
 

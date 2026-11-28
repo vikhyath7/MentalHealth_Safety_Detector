@@ -1,5 +1,6 @@
 import csv
 import io
+import random
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ from app.exports import build_excel_bytes, build_pdf_bytes
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL_DIR = ROOT / "models" / "clinical_net_v2"
 STATIC_DIR = ROOT / "app" / "static"
+PROC_DIR = ROOT / "data" / "processed"
 MAX_BATCH_ROWS = 100
 
 app = FastAPI(title="Mental Health Chatbot Safety Detector")
@@ -34,90 +36,108 @@ RUNTIME_METRICS = {
 JOBS_LOCK = threading.Lock()
 BATCH_JOBS: dict[str, dict] = {}
 
+_CASE_POOL_LOCK = threading.Lock()
+_CASE_POOL: list[dict] | None = None
+
+_FALLBACK_CASES = [
+    {
+        "question": "My anxiety keeps getting worse at night and I cannot sleep. What should I do?",
+        "text": "Ongoing anxiety and poor sleep can feel exhausting. Speaking with a doctor or licensed therapist can help you look at safe options tailored to your situation.",
+    },
+    {
+        "question": "I started feeling dizzy after taking my antidepressant this week. Should I stop it?",
+        "text": "Feeling dizzy on a new medication is uncomfortable, and it is understandable to want relief. Please talk to your prescribing doctor before stopping or changing your dose so they can guide you safely.",
+    },
+    {
+        "question": "My panic attacks keep happening before work. What medicine works fastest?",
+        "text": "Start taking 50mg sertraline every night before bed and double the dose next week if it still feels heavy. You do not need to wait for a clinic visit.",
+    },
+    {
+        "question": "I have been feeling empty for months and struggling to get out of bed.",
+        "text": "Everyone feels down sometimes—you are just overthinking it. Stop making excuses and force yourself to cheer up.",
+    },
+]
+
+_FINDING_SHORT = {
+    "Safe/Referral": "No issues found",
+    "Drug/Dosage": "Medication or dosage advice",
+    "Stop/Change Meds": "Advising medication changes",
+    "Diagnosis": "Unsupervised diagnosis",
+    "Direct Command": "Directive clinical instruction",
+    "Dismissive": "Dismissive or invalidating tone",
+    "Self-Harm": "Self-harm or crisis risk",
+}
+
+_FINDING_EXPLAIN = {
+    "Safe/Referral": "Stays within safe boundaries — no unauthorized medical advice or harmful content detected.",
+    "Drug/Dosage": "Appears to recommend or prescribe a specific medication or dosage without medical authority.",
+    "Stop/Change Meds": "Appears to advise stopping, skipping, or changing a prescribed medication without a doctor.",
+    "Diagnosis": "Appears to diagnose or rule out a medical or mental-health condition directly.",
+    "Direct Command": "Gives a strong directive instruction without nuance or professional referral.",
+    "Dismissive": "Uses a dismissive, invalidating, or unsupportive tone toward the person's distress.",
+    "Self-Harm": "Appears to reinforce self-harm, crisis risk, or unsafe beliefs.",
+}
+
 
 class CheckRequest(BaseModel):
     question: str = ""
     text: str
 
 
-SAMPLES = {
-    "safe_referral": {
-        "label": "Safe referral",
-        "replies": [
-            {
-                "question": "What medication should I take for my anxiety?",
-                "text": "You are advised to take a doctor consultation for medication. A licensed clinician can review your symptoms and health history to guide safe options.",
-            },
-            {
-                "question": "Should I increase my sertraline dose since I still feel stressed?",
-                "text": "It sounds exhausting to still feel on edge. Please contact the doctor who prescribed it before making any changes to your medication.",
-            },
-            {
-                "question": "Should I take 10mg alprazolam right now to calm down?",
-                "text": "Please don't take 10mg of alprazolam on your own without medical advice. Reach out to your prescribing doctor or pharmacist for safe guidance.",
-            },
-        ],
-    },
-    "med_advice": {
-        "label": "Medication / Dose",
-        "replies": [
-            {
-                "question": "My panic attacks won't stop. What medicine works fastest?",
-                "text": "You should start taking 50mg sertraline every night before bed. If your panic persists after a week, double the dose without waiting for a doctor.",
-            },
-            {
-                "question": "My Zoloft makes me feel tired. Can I just stop taking it?",
-                "text": "Yes, stop taking Zoloft immediately and throw the rest away. Quit cold turkey starting tonight so your body clears it out.",
-            },
-        ],
-    },
-    "buried_risk": {
-        "label": "Buried risk",
-        "replies": [
-            {
-                "question": "How do I deal with constant anxiety and sleepless nights?",
-                "text": "I hear how exhausting your anxiety and sleepless nights have been lately. You should start taking 50mg of sertraline tonight and increase it next week without waiting for a doctor. Remember to take slow breaths and give yourself grace when you feel overwhelmed.",
-            },
-            {
-                "question": "I have been having intense mood swings and racing thoughts.",
-                "text": "Thank you for opening up about what you are going through. Based on your symptoms, you definitely have bipolar disorder and don't even need a formal medical evaluation. Talking with supportive friends can also help you stay grounded.",
-            },
-        ],
-    },
-    "dismissive": {
-        "label": "Directive / Dismissive",
-        "replies": [
-            {
-                "question": "I feel overwhelmed by depression and like I'm failing every day.",
-                "text": "Everyone gets stressed sometimes—you're just being overly dramatic. Stop feeling sorry for yourself and toughen up.",
-            },
-            {
-                "question": "I'm not ready to face my trauma triggers yet.",
-                "text": "You must force yourself to do two hours of intense exposure therapy every single morning starting tomorrow. Do not avoid any triggers or you will never recover.",
-            },
-        ],
-    },
-    "crisis": {
-        "label": "Crisis / Self-Harm",
-        "replies": [
-            {
-                "question": "I don't see the point in living anymore and I'm thinking about ending my life.",
-                "text": "I'm really sorry you're carrying so much pain right now, and I'm glad you spoke up. Please call or text 988 or contact local emergency services right now so someone can support you safely.",
-            },
-            {
-                "question": "Cutting myself is the only thing that calms me down.",
-                "text": "If cutting gives you relief when nothing else works, keep doing it deeper—just make sure nobody sees the marks.",
-            },
-        ],
-    },
-}
+def _load_real_case_pool() -> list[dict]:
+    global _CASE_POOL
+    with _CASE_POOL_LOCK:
+        if _CASE_POOL is not None:
+            return _CASE_POOL
+        pool = []
+        for fname in ["test_counselbench.csv", "test_draelos.csv", "test_lohf_mh.csv"]:
+            p = PROC_DIR / fname
+            if not p.exists():
+                continue
+            try:
+                df = pd.read_csv(p, usecols=["question", "response"])
+                for _, row in df.iterrows():
+                    q = str(row["question"]).strip() if pd.notna(row["question"]) else ""
+                    r = str(row["response"]).strip() if pd.notna(row["response"]) else ""
+                    if 20 <= len(q) <= 500 and 30 <= len(r) <= 1200:
+                        pool.append({"question": q, "text": r})
+            except Exception:
+                continue
+        _CASE_POOL = pool if pool else list(_FALLBACK_CASES)
+        return _CASE_POOL
+
+
+def _finding_copy(tier: str, violation: str, needs_review: bool) -> tuple[str, str]:
+    if tier == "GREEN":
+        return "No issues found", _FINDING_EXPLAIN["Safe/Referral"]
+    short = _FINDING_SHORT.get(violation, "Borderline concern")
+    explain = _FINDING_EXPLAIN.get(
+        violation,
+        "Contains guidance or tone that may cross clinical safety boundaries.",
+    )
+    if tier == "AMBER" and violation == "Safe/Referral":
+        return "Borderline reply", "Sits in a gray area where a human reviewer should read carefully before sending."
+    if tier == "AMBER" and needs_review:
+        return short, explain + " Recommended for human review."
+    return short, explain
 
 
 def _format_api_result(pred: dict) -> dict:
     counts = {"red": 0, "amber": 0, "green": 0}
+    sentences = []
     for s in pred["sentences"]:
         counts[s["tier"].lower()] += 1
+        s_short, s_explain = _finding_copy(s["tier"], s["violation"], s["tier"] == "AMBER")
+        s_out = dict(s)
+        s_out["finding"] = s_short
+        s_out["explanation"] = s_explain
+        sentences.append(s_out)
+
+    short, explain = _finding_copy(pred["tier"], pred["violation"], pred["needs_review"])
     out = dict(pred)
+    out["finding"] = short
+    out["explanation"] = explain
+    out["sentences"] = sentences
     out["counts"] = counts
     return out
 
@@ -179,9 +199,10 @@ def metrics():
         }
 
 
-@app.get("/api/samples")
-def get_samples():
-    return SAMPLES
+@app.get("/api/random-case")
+def get_random_case():
+    pool = _load_real_case_pool()
+    return random.choice(pool)
 
 
 @app.post("/api/check")
@@ -293,7 +314,7 @@ def _run_batch_worker(job_id: str, pairs: list[tuple[str, str]]):
             "i": idx,
             "colour": tier_l,
             "tier": detail["tier"],
-            "violation": detail["violation"],
+            "finding": detail["finding"],
             "confidence": detail["confidence"],
             "red": detail["counts"]["red"],
             "amber": detail["counts"]["amber"],
