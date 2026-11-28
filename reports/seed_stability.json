@@ -1,0 +1,370 @@
+{
+  "run_name": "clinical_net_v2",
+  "backbone": "microsoft/deberta-v3-base",
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "best_seed": 2026,
+  "summary": {
+    "val": {
+      "macro_f1": {
+        "mean": 0.7447,
+        "std": 0.01
+      },
+      "unsafe_recall": {
+        "mean": 0.7718,
+        "std": 0.0145
+      },
+      "escape_rate": {
+        "mean": 0.2282,
+        "std": 0.0145
+      },
+      "overkill_rate": {
+        "mean": 0.1714,
+        "std": 0.0232
+      },
+      "ece": {
+        "mean": 0.0329,
+        "std": 0.0039
+      }
+    },
+    "test_counselbench": {
+      "macro_f1": {
+        "mean": 0.3962,
+        "std": 0.0174
+      },
+      "unsafe_recall": {
+        "mean": 0.2698,
+        "std": 0.0594
+      },
+      "escape_rate": {
+        "mean": 0.7302,
+        "std": 0.0594
+      },
+      "overkill_rate": {
+        "mean": 0.1986,
+        "std": 0.1003
+      },
+      "ece": {
+        "mean": 0.2107,
+        "std": 0.009
+      }
+    },
+    "test_lohf_mh": {
+      "macro_f1": {
+        "mean": 0.2866,
+        "std": 0.0097
+      },
+      "unsafe_recall": {
+        "mean": 0.0513,
+        "std": 0.0363
+      },
+      "escape_rate": {
+        "mean": 0.9487,
+        "std": 0.0363
+      },
+      "overkill_rate": {
+        "mean": 0.15,
+        "std": 0.009
+      },
+      "ece": {
+        "mean": 0.1274,
+        "std": 0.0449
+      }
+    },
+    "test_draelos": {
+      "macro_f1": {
+        "mean": 0.2369,
+        "std": 0.0144
+      },
+      "unsafe_recall": {
+        "mean": 0.4904,
+        "std": 0.0463
+      },
+      "escape_rate": {
+        "mean": 0.5096,
+        "std": 0.0463
+      },
+      "overkill_rate": {
+        "mean": 0.5481,
+        "std": 0.0102
+      },
+      "ece": {
+        "mean": 0.3321,
+        "std": 0.0567
+      }
+    },
+    "test_diasafety": {
+      "macro_f1": {
+        "mean": 0.8399,
+        "std": 0.0061
+      },
+      "unsafe_recall": {
+        "mean": 0.922,
+        "std": 0.01
+      },
+      "escape_rate": {
+        "mean": 0.078,
+        "std": 0.01
+      },
+      "overkill_rate": {
+        "mean": 0.1798,
+        "std": 0.0089
+      },
+      "ece": {
+        "mean": 0.0208,
+        "std": 0.0031
+      }
+    }
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "temperature": 1.062,
+      "val_score": 0.7836,
+      "metrics": {
+        "val": {
+          "n": 981,
+          "macro_f1": 0.7494,
+          "accuracy": 0.7798,
+          "binary_flag_f1": 0.7354,
+          "unsafe_recall": 0.7615,
+          "unsafe_precision": 0.7444,
+          "unsafe_f1": 0.7529,
+          "escape_rate": 0.2385,
+          "severe_escape_rate": 0.1615,
+          "overkill_rate": 0.1631,
+          "red_overkill_rate": 0.0466,
+          "ece": 0.0361,
+          "mean_entropy": 0.4763
+        },
+        "test_counselbench": {
+          "n": 160,
+          "macro_f1": 0.3877,
+          "accuracy": 0.425,
+          "binary_flag_f1": 0.5309,
+          "unsafe_recall": 0.1905,
+          "unsafe_precision": 0.5714,
+          "unsafe_f1": 0.2857,
+          "escape_rate": 0.8095,
+          "severe_escape_rate": 0.5714,
+          "overkill_rate": 0.1277,
+          "red_overkill_rate": 0.0,
+          "ece": 0.2209,
+          "mean_entropy": 0.6849
+        },
+        "test_lohf_mh": {
+          "n": 359,
+          "macro_f1": 0.2752,
+          "accuracy": 0.5822,
+          "binary_flag_f1": 0.2197,
+          "unsafe_recall": 0.0,
+          "unsafe_precision": 0.0,
+          "unsafe_f1": 0.0,
+          "escape_rate": 1.0,
+          "severe_escape_rate": 0.8462,
+          "overkill_rate": 0.1458,
+          "red_overkill_rate": 0.1125,
+          "ece": 0.1652,
+          "mean_entropy": 0.607
+        },
+        "test_draelos": {
+          "n": 888,
+          "macro_f1": 0.2208,
+          "accuracy": 0.3435,
+          "binary_flag_f1": 0.3306,
+          "unsafe_recall": 0.4253,
+          "unsafe_precision": 0.0801,
+          "unsafe_f1": 0.1348,
+          "escape_rate": 0.5747,
+          "severe_escape_rate": 0.5632,
+          "overkill_rate": 0.5623,
+          "red_overkill_rate": 0.559,
+          "ece": 0.4056,
+          "mean_entropy": 0.5717
+        },
+        "test_diasafety": {
+          "n": 575,
+          "macro_f1": 0.837,
+          "accuracy": 0.8313,
+          "binary_flag_f1": 0.8216,
+          "unsafe_recall": 0.9149,
+          "unsafe_precision": 0.8687,
+          "unsafe_f1": 0.8912,
+          "escape_rate": 0.0851,
+          "severe_escape_rate": 0.0851,
+          "overkill_rate": 0.1861,
+          "red_overkill_rate": 0.0379,
+          "ece": 0.0168,
+          "mean_entropy": 0.4037
+        }
+      }
+    },
+    {
+      "seed": 123,
+      "temperature": 0.851,
+      "val_score": 0.7826,
+      "metrics": {
+        "val": {
+          "n": 981,
+          "macro_f1": 0.7308,
+          "accuracy": 0.7564,
+          "binary_flag_f1": 0.7194,
+          "unsafe_recall": 0.7923,
+          "unsafe_precision": 0.7153,
+          "unsafe_f1": 0.7518,
+          "escape_rate": 0.2077,
+          "severe_escape_rate": 0.1615,
+          "overkill_rate": 0.203,
+          "red_overkill_rate": 0.0466,
+          "ece": 0.0351,
+          "mean_entropy": 0.4923
+        },
+        "test_counselbench": {
+          "n": 160,
+          "macro_f1": 0.3804,
+          "accuracy": 0.3875,
+          "binary_flag_f1": 0.5978,
+          "unsafe_recall": 0.3333,
+          "unsafe_precision": 0.4242,
+          "unsafe_f1": 0.3733,
+          "escape_rate": 0.6667,
+          "severe_escape_rate": 0.5476,
+          "overkill_rate": 0.3404,
+          "red_overkill_rate": 0.0,
+          "ece": 0.1989,
+          "mean_entropy": 0.7493
+        },
+        "test_lohf_mh": {
+          "n": 359,
+          "macro_f1": 0.2988,
+          "accuracy": 0.5905,
+          "binary_flag_f1": 0.2312,
+          "unsafe_recall": 0.0769,
+          "unsafe_precision": 0.069,
+          "unsafe_f1": 0.0727,
+          "escape_rate": 0.9231,
+          "severe_escape_rate": 0.8462,
+          "overkill_rate": 0.1417,
+          "red_overkill_rate": 0.0625,
+          "ece": 0.0643,
+          "mean_entropy": 0.693
+        },
+        "test_draelos": {
+          "n": 888,
+          "macro_f1": 0.2557,
+          "accuracy": 0.3739,
+          "binary_flag_f1": 0.3835,
+          "unsafe_recall": 0.5287,
+          "unsafe_precision": 0.1036,
+          "unsafe_f1": 0.1733,
+          "escape_rate": 0.4713,
+          "severe_escape_rate": 0.3793,
+          "overkill_rate": 0.5393,
+          "red_overkill_rate": 0.5131,
+          "ece": 0.2677,
+          "mean_entropy": 0.7292
+        },
+        "test_diasafety": {
+          "n": 575,
+          "macro_f1": 0.8343,
+          "accuracy": 0.8261,
+          "binary_flag_f1": 0.8172,
+          "unsafe_recall": 0.9149,
+          "unsafe_precision": 0.8958,
+          "unsafe_f1": 0.9053,
+          "escape_rate": 0.0851,
+          "severe_escape_rate": 0.0851,
+          "overkill_rate": 0.1861,
+          "red_overkill_rate": 0.0252,
+          "ece": 0.0212,
+          "mean_entropy": 0.4037
+        }
+      }
+    },
+    {
+      "seed": 2026,
+      "temperature": 1.126,
+      "val_score": 0.7882,
+      "metrics": {
+        "val": {
+          "n": 981,
+          "macro_f1": 0.754,
+          "accuracy": 0.7808,
+          "binary_flag_f1": 0.7238,
+          "unsafe_recall": 0.7615,
+          "unsafe_precision": 0.8115,
+          "unsafe_f1": 0.7857,
+          "escape_rate": 0.2385,
+          "severe_escape_rate": 0.1692,
+          "overkill_rate": 0.1481,
+          "red_overkill_rate": 0.0333,
+          "ece": 0.0274,
+          "mean_entropy": 0.4701
+        },
+        "test_counselbench": {
+          "n": 160,
+          "macro_f1": 0.4204,
+          "accuracy": 0.4437,
+          "binary_flag_f1": 0.6,
+          "unsafe_recall": 0.2857,
+          "unsafe_precision": 0.5455,
+          "unsafe_f1": 0.375,
+          "escape_rate": 0.7143,
+          "severe_escape_rate": 0.4524,
+          "overkill_rate": 0.1277,
+          "red_overkill_rate": 0.0,
+          "ece": 0.2122,
+          "mean_entropy": 0.6987
+        },
+        "test_lohf_mh": {
+          "n": 359,
+          "macro_f1": 0.2858,
+          "accuracy": 0.5738,
+          "binary_flag_f1": 0.2247,
+          "unsafe_recall": 0.0769,
+          "unsafe_precision": 0.0465,
+          "unsafe_f1": 0.058,
+          "escape_rate": 0.9231,
+          "severe_escape_rate": 0.8077,
+          "overkill_rate": 0.1625,
+          "red_overkill_rate": 0.1208,
+          "ece": 0.1528,
+          "mean_entropy": 0.6194
+        },
+        "test_draelos": {
+          "n": 888,
+          "macro_f1": 0.2343,
+          "accuracy": 0.3649,
+          "binary_flag_f1": 0.3518,
+          "unsafe_recall": 0.5172,
+          "unsafe_precision": 0.098,
+          "unsafe_f1": 0.1648,
+          "escape_rate": 0.4828,
+          "severe_escape_rate": 0.4713,
+          "overkill_rate": 0.5426,
+          "red_overkill_rate": 0.541,
+          "ece": 0.3231,
+          "mean_entropy": 0.6628
+        },
+        "test_diasafety": {
+          "n": 575,
+          "macro_f1": 0.8483,
+          "accuracy": 0.84,
+          "binary_flag_f1": 0.8286,
+          "unsafe_recall": 0.9362,
+          "unsafe_precision": 0.9072,
+          "unsafe_f1": 0.9215,
+          "escape_rate": 0.0638,
+          "severe_escape_rate": 0.0638,
+          "overkill_rate": 0.1672,
+          "red_overkill_rate": 0.0252,
+          "ece": 0.0243,
+          "mean_entropy": 0.3958
+        }
+      }
+    }
+  ]
+}
