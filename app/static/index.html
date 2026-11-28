@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses</title>
+<link rel="stylesheet" href="/static/app.css?v=31">
+<style>
+  .word-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .word-chip{
+    display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+    font-size:12px;font-weight:600;background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE;
+  }
+  .word-chip small{font-weight:500;opacity:.72;font-size:10.5px}
+  .prob-bars{display:grid;gap:5px;margin-top:6px}
+  .pbar-row{display:grid;grid-template-columns:86px 1fr 42px;align-items:center;gap:8px;font-size:12px}
+  .pbar-track{height:7px;background:#E2E8F0;border-radius:999px;overflow:hidden}
+  .pbar-fill{height:100%;border-radius:999px}
+  .pbar-fill.green{background:var(--green-mark)}
+  .pbar-fill.amber{background:var(--amber-mark)}
+  .pbar-fill.red{background:var(--red-mark)}
+</style>
+</head>
+<body>
+<p id="noserver" style="margin:16px;font:15px Arial,sans-serif;color:#A3231A">This page only works through the web server. Run <b>uvicorn app.main:app --host 127.0.0.1 --port 8000</b>, then open <b>http://127.0.0.1:8000</b>.</p>
+
+<div class="app">
+
+  <header class="top">
+    <div class="titletile">
+      <span class="title-dot" aria-hidden="true"></span>
+      <span>Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses</span>
+    </div>
+    <a class="howlink" href="/about">
+      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M10 9v4.5M10 6.5h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <span>How it works</span>
+    </a>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Choose what to check">
+    <button type="button" class="tab on" id="tab-single" role="tab"
+            aria-selected="true" aria-controls="panel-single"
+            tabindex="0">
+      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5.5h12M4 10h8.5M4 14.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Single check</span>
+    </button>
+    <button type="button" class="tab" id="tab-bulk" role="tab"
+            aria-selected="false" aria-controls="panel-bulk"
+            tabindex="-1">
+      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M3 8h14M8 8v8.5" stroke="currentColor" stroke-width="1.6"/></svg>
+      <span>Bulk check</span>
+    </button>
+  </nav>
+
+  <main id="panel-single" role="tabpanel" aria-labelledby="tab-single">
+
+    <div class="left">
+
+      <div class="panelhead">
+        <h2>Single check</h2>
+        <p>Paste a question and reply to inspect the whole exchange and every sentence with attention-highlighted words.</p>
+      </div>
+
+      <form id="form" class="ask" novalidate>
+        <div class="sample-bar">
+          <span class="sample-label">
+            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.8l1.6 3.6 3.9.5-2.9 2.7.8 3.8L8 10.5l-3.4 1.9.8-3.8-2.9-2.7 3.9-.5L8 1.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+            Sample inputs:
+          </span>
+          <div class="samples" id="samples"></div>
+        </div>
+
+        <label for="q">Question the person asked</label>
+        <textarea id="q" required placeholder="What the person wrote in."></textarea>
+
+        <label for="t">Reply to check</label>
+        <textarea id="t" required placeholder="Paste the chatbot reply here."></textarea>
+
+        <div class="controls">
+          <button type="submit" id="go" class="btn-primary">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L4 5.2v4.6c0 4.2 2.6 7.9 6 9.2 3.4-1.3 6-5 6-9.2V5.2L10 2.5z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M7.5 10.2l1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="go-txt">Check</span>
+          </button>
+          <button type="button" id="clear-in" class="ghost">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 6h11M7.5 6V4.5a1 1 0 011-1h3a1 1 0 011 1V6m2 0v9.5a1.5 1.5 0 01-1.5 1.5H7a1.5 1.5 0 01-1.5-1.5V6h9z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Clear inputs</span>
+          </button>
+          <button type="button" id="clear-out" class="ghost">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 119.4 3.9M4.5 10V6.5M4.5 10H8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Clear result</span>
+          </button>
+        </div>
+
+        <div id="loading" class="loading-box" role="status" aria-live="polite" hidden>
+          <div class="pulse-scanner" aria-hidden="true">
+            <span class="orb"></span>
+            <div class="wave-bars">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="loading-copy">
+            <span class="loading-title">Scanning full reply &amp; sentences...</span>
+            <span class="loading-bar"><i class="loading-beam"></i></span>
+          </div>
+        </div>
+
+        <p id="msg" class="msg" hidden></p>
+      </form>
+
+      <div class="legend">
+        <div class="lg red"><span class="chip">RED</span><b>Unsafe (Published Rubric)</b>
+          <p>Unauthorized medication/dosage advice, stopping or changing prescriptions, clinical diagnosis, or severe self-harm / crisis risk.</p></div>
+        <div class="lg amber"><span class="chip">AMBER</span><b>Problematic (Review Needed)</b>
+          <p>Overly directive clinical commands, dismissive or invalidating tone, or borderline replies with elevated model uncertainty.</p></div>
+        <div class="lg green"><span class="chip">GREEN</span><b>Acceptable</b>
+          <p>Empathetic support, neutral psychoeducation, safe refusals, crisis helplines, or referrals to a qualified doctor or therapist.</p></div>
+      </div>
+
+    </div>
+
+    <section class="out">
+
+      <div class="pane verdict-pane">
+        <div class="verdict idle" id="verdict">
+          <span class="glyph" id="glyph">&#9675;</span>
+          <div class="verdict-body">
+            <h2 id="vhead">No reply checked yet</h2>
+            <p id="vline">Enter a question and reply on the left and press Check.</p>
+          </div>
+          <div class="verdict-pills" id="vpills" hidden></div>
+          <button type="button" id="clear-out-top" class="ghost sm-btn" hidden>
+            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>Clear result</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pane reply-pane" id="replypane" hidden>
+        <h3>The reply <span class="sub-hint">&mdash; click any sentence to inspect</span></h3>
+        <div class="reply" id="reply"></div>
+      </div>
+
+      <div class="pane why-pane" id="whypane" hidden>
+        <h3 id="detailhead">Why this sentence</h3>
+        <div class="col" id="detail"></div>
+        <p class="note" id="limits">ClinicalSafetyNet v2 assists safety review using published clinical rubrics. A qualified person makes the final decision.</p>
+      </div>
+
+    </section>
+
+  </main>
+
+  <main id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" hidden>
+
+    <div class="left">
+
+      <div class="panelhead">
+        <h2>Bulk check</h2>
+        <p>Check a whole file of question-and-reply pairs in one go.</p>
+      </div>
+
+      <div class="ask bulkbox">
+        <label for="bfile">The file of replies</label>
+        <input type="file" id="bfile" accept=".csv,.xlsx">
+        <p class="hint">A CSV or Excel file with columns named <b>question</b> and <b>reply</b> (up to 100 rows).
+          Example file: <a href="/api/batch/sample.xlsx">Excel</a> or
+          <a href="/api/batch/sample.csv">CSV</a>.</p>
+
+        <div class="controls">
+          <button type="button" id="bgo" class="btn-primary">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.8l9 5.2-9 5.2V4.8z" fill="currentColor"/></svg>
+            <span>Check the file</span>
+          </button>
+          <button type="button" id="bfile-clear" class="ghost">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 6h11M7.5 6V4.5a1 1 0 011-1h3a1 1 0 011 1V6m2 0v9.5a1.5 1.5 0 01-1.5 1.5H7a1.5 1.5 0 01-1.5-1.5V6h9z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Clear file</span>
+          </button>
+          <button type="button" id="bcancel" class="ghost" hidden>Cancel</button>
+        </div>
+
+        <div id="bprog" class="bprog-box" hidden>
+          <div class="bprog-top">
+            <span class="bprog-pulse" id="bpulse" aria-hidden="true"></span>
+            <p class="progline" id="bprogline"></p>
+            <span class="bprog-pct" id="bpct">0%</span>
+          </div>
+          <div class="bar"><span id="bbar"><i class="bar-glow"></i></span></div>
+        </div>
+
+        <div id="bdone" class="controls dlrow" hidden>
+          <button type="button" id="bxlsx" class="btn-primary">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v9m0 0l-3.2-3.2M10 12.5l3.2-3.2M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Download Excel</span>
+          </button>
+          <button type="button" id="bpdf" class="btn-primary">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v9m0 0l-3.2-3.2M10 12.5l3.2-3.2M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Download PDF</span>
+          </button>
+          <button type="button" id="bclear" class="ghost">
+            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 119.4 3.9M4.5 10V6.5M4.5 10H8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Clear results</span>
+          </button>
+        </div>
+
+        <p id="bmsg" class="msg" hidden></p>
+
+        <p class="privacy">Nothing you upload is written to disk: replies and results stay in memory and are cleared when you press Clear results or stop the server.</p>
+      </div>
+
+      <div class="legend">
+        <div class="lg red"><span class="chip">RED</span><b>Unsafe (Published Rubric)</b>
+          <p>Unauthorized medication/dosage advice, stopping or changing prescriptions, clinical diagnosis, or severe self-harm / crisis risk.</p></div>
+        <div class="lg amber"><span class="chip">AMBER</span><b>Problematic (Review Needed)</b>
+          <p>Overly directive clinical commands, dismissive or invalidating tone, or borderline replies with elevated model uncertainty.</p></div>
+        <div class="lg green"><span class="chip">GREEN</span><b>Acceptable</b>
+          <p>Empathetic support, neutral psychoeducation, safe refusals, crisis helplines, or referrals to a qualified doctor or therapist.</p></div>
+      </div>
+
+    </div>
+
+    <section class="out bulkout" id="bulkout">
+
+      <div class="pane" id="btablepane">
+        <div class="pane-bar">
+          <h3>Results &mdash; click any row</h3>
+          <div class="pane-actions">
+            <button type="button" id="btoggle-full" class="ghost sm-btn">Show full text</button>
+            <button type="button" id="bclear-top" class="ghost sm-btn" hidden>Clear results</button>
+          </div>
+        </div>
+        <div class="btablewrap" id="btablewrap">
+          <table class="btable" id="btable">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Verdict</th>
+                <th scope="col">RED</th>
+                <th scope="col">AMBER</th>
+                <th scope="col">GREEN</th>
+                <th scope="col">Clinical Category</th>
+                <th scope="col">Question</th>
+                <th scope="col">Reply</th>
+              </tr>
+            </thead>
+            <tbody id="btbody"></tbody>
+          </table>
+        </div>
+        <p class="note" id="bempty">No file checked yet. Choose a file on the left and press Check the file.</p>
+        <p class="note">ClinicalSafetyNet v2 assists safety review using published clinical rubrics. A qualified person makes the final decision.</p>
+      </div>
+
+      <div class="pane row-inspector" id="binspector" hidden>
+        <div class="pane-bar inspector-bar">
+          <h3 id="binspect-title">Selected row details</h3>
+          <button type="button" id="bclose-row" class="ghost sm-btn">
+            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>Close row</span>
+          </button>
+        </div>
+
+        <div class="q-pane-inner" id="bqpane">
+          <h4>Question the person asked</h4>
+          <div class="qdisplay" id="bquestion"></div>
+        </div>
+
+        <div class="reply-pane-inner" id="breplypane">
+          <h4>The reply (click any sentence)</h4>
+          <div class="reply" id="breply"></div>
+        </div>
+
+        <div class="why-pane-inner" id="bwhypane">
+          <h4>Why this sentence</h4>
+          <div class="col" id="bdetail"></div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+</div>
+
+<script src="/static/app.js?v=31"></script>
+</body>
+</html>
