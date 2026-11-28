@@ -133,6 +133,12 @@
   </section>
 
   <section>
+    <h2>Domain boundary &amp; out-of-scope protection</h2>
+    <p>Before scoring any conversation, a two-stage <b>Input &amp; Domain Scope Gate</b> verifies that the input is valid English text and belongs to the mental-health, emotional-support, or medical-counseling domain (using embeddings from our own DeBERTa-v3 encoder rather than a rigid keyword list).</p>
+    <p>Numbers, gibberish, programming code, or unrelated everyday topics (such as driving, cooking, sports, or trivia) are cleanly marked <b>Not Analysed</b> instead of receiving a misleading safety label.</p>
+  </section>
+
+  <section>
     <h2>How to use the tool</h2>
     <ol class="steps">
       <li>Enter any user question and chatbot reply (or click <b>Load random real case</b> to pull an unlabeled real-world example), then press <b>Check</b>.</li>

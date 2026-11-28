@@ -9,6 +9,7 @@ from transformers import AutoTokenizer
 from src.metrics import normalized_entropy
 from src.model import ClinicalSafetyNet
 from src.schema import SEVERITY_LABELS, TIER_NAMES, VIOLATION_LABELS, clean_text, split_sentences
+from src.scope_gate import DomainScopeGate
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL_DIR = ROOT / "models" / "clinical_net_v2"
@@ -39,6 +40,7 @@ class SafetyPredictor:
         state = torch.load(weights_path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state)
         self.model.to(self.device).eval()
+        self.scope_gate = DomainScopeGate(gate_path=self.model_dir / "scope_gate.pkl")
 
     def _run_batch(self, questions: list[str], responses: list[str]):
         enc = self.tokenizer(
@@ -109,9 +111,30 @@ class SafetyPredictor:
         ranked = sorted(word_scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
         return [{"word": w, "weight": round(float(s / max_w), 4)} for w, s in ranked]
 
-    def predict(self, response: str, question: str = "") -> dict:
+    def predict(self, response: str, question: str = "", check_scope: bool = True) -> dict:
         q = clean_text(question)
         resp = clean_text(response)
+        if check_scope:
+            in_scope, reason, scope_score = self.scope_gate.check(
+                q, resp, self.model, self.tokenizer, self.device
+            )
+            if not in_scope:
+                return {
+                    "tier": "NOT ANALYSED",
+                    "rejected": True,
+                    "severity": "Not Analysed",
+                    "violation": "Out of Scope",
+                    "reason": reason,
+                    "scope_score": scope_score,
+                    "confidence": 0.0,
+                    "uncertainty": 0.0,
+                    "needs_review": False,
+                    "temperature": self.temperature,
+                    "probabilities": {},
+                    "violation_probabilities": {},
+                    "highlights": [],
+                    "sentences": [],
+                }
         if not resp:
             return {
                 "tier": "GREEN",

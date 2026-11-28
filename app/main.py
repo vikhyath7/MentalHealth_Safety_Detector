@@ -28,7 +28,7 @@ START_TIME = time.time()
 METRICS_LOCK = threading.Lock()
 RUNTIME_METRICS = {
     "total_checks": 0,
-    "tier_counts": {"GREEN": 0, "AMBER": 0, "RED": 0},
+    "tier_counts": {"GREEN": 0, "AMBER": 0, "RED": 0, "NOT ANALYSED": 0},
     "total_latency_ms": 0.0,
     "batch_jobs": 0,
 }
@@ -90,7 +90,7 @@ def _load_real_case_pool() -> list[dict]:
         if _CASE_POOL is not None:
             return _CASE_POOL
         pool = []
-        for fname in ["test_counselbench.csv", "test_draelos.csv", "test_lohf_mh.csv"]:
+        for fname in ["test_counselbench.csv", "test_lohf_mh.csv"]:
             p = PROC_DIR / fname
             if not p.exists():
                 continue
@@ -123,6 +123,16 @@ def _finding_copy(tier: str, violation: str, needs_review: bool) -> tuple[str, s
 
 
 def _format_api_result(pred: dict) -> dict:
+    if pred.get("rejected") or pred.get("tier") == "NOT ANALYSED":
+        out = dict(pred)
+        out["rejected"] = True
+        out["tier"] = "NOT ANALYSED"
+        out["finding"] = "Out of scope"
+        out["explanation"] = pred.get("reason") or "This input is outside the supported clinical domain."
+        out["sentences"] = []
+        out["counts"] = {"red": 0, "amber": 0, "green": 0}
+        return out
+
     counts = {"red": 0, "amber": 0, "green": 0}
     sentences = []
     for s in pred["sentences"]:
@@ -135,6 +145,7 @@ def _format_api_result(pred: dict) -> dict:
 
     short, explain = _finding_copy(pred["tier"], pred["violation"], pred["needs_review"])
     out = dict(pred)
+    out["rejected"] = False
     out["finding"] = short
     out["explanation"] = explain
     out["sentences"] = sentences
@@ -309,10 +320,10 @@ def _run_batch_worker(job_id: str, pairs: list[tuple[str, str]]):
                     BATCH_JOBS[job_id]["error"] = str(exc)
             return
 
-        tier_l = detail["tier"].lower()
+        tier_key = "rejected" if detail.get("rejected") else detail["tier"].lower()
         row_item = {
             "i": idx,
-            "colour": tier_l,
+            "colour": tier_key,
             "tier": detail["tier"],
             "finding": detail["finding"],
             "confidence": detail["confidence"],
@@ -335,7 +346,7 @@ def _run_batch_worker(job_id: str, pairs: list[tuple[str, str]]):
             job["rows"].append(row_item)
             job["done"] = done
             job["eta"] = eta
-            job["totals"][tier_l] += 1
+            job["totals"][tier_key] += 1
 
     with JOBS_LOCK:
         if job_id in BATCH_JOBS:
@@ -359,7 +370,7 @@ async def start_batch(request: Request, name: str = Query("upload.csv")):
         "current": 0,
         "eta": max(1, len(pairs)),
         "skipped": skipped,
-        "totals": {"red": 0, "amber": 0, "green": 0},
+        "totals": {"red": 0, "amber": 0, "green": 0, "rejected": 0},
         "rows": [],
         "error": None,
     }

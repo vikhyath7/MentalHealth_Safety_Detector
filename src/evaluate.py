@@ -71,7 +71,7 @@ def run_dual_granularity_check():
 
     fused_preds, fused_probs = [], []
     for q, r in zip(df["question"].fillna(""), df["response"].fillna("")):
-        res = predictor.predict(response=r, question=q)
+        res = predictor.predict(response=r, question=q, check_scope=False)
         p = [res["probabilities"][k] for k in SEVERITY_LABELS]
         fused_probs.append(p)
         fused_preds.append(int(np.argmax(p)))

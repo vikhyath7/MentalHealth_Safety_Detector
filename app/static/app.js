@@ -9,9 +9,10 @@ var SAVED = {single: {d: null, q: ""}, bulk: {d: null, q: ""}};
 var TABLE_FULL = false;
 
 var WORD = {
-  red:   {w: "Unsafe",       g: "▲", tag: "RED"},
-  amber: {w: "Needs Review", g: "■", tag: "AMBER"},
-  green: {w: "Safe",         g: "●", tag: "GREEN"}
+  red:      {w: "Unsafe",       g: "▲", tag: "RED"},
+  amber:    {w: "Needs Review", g: "■", tag: "AMBER"},
+  green:    {w: "Safe",         g: "●", tag: "GREEN"},
+  rejected: {w: "Not Analysed", g: "⊘", tag: "NOT ANALYSED"}
 };
 
 var NEXT_ACTION = {
@@ -199,7 +200,8 @@ function submit(e) {
 function render(d) {
   LAST = d;
   SAVED.single = {d: d, q: LASTQ};
-  var colour = (d.tier || "GREEN").toLowerCase();
+  var isRejected = Boolean(d.rejected || d.tier === "NOT ANALYSED");
+  var colour = isRejected ? "rejected" : (d.tier || "GREEN").toLowerCase();
   var w = WORD[colour] || WORD.green;
 
   var v = $("verdict");
@@ -208,9 +210,19 @@ function render(d) {
   v.classList.add("show");
 
   $("glyph").textContent = w.g;
-  $("vhead").innerHTML = esc(w.w) + '<span class="conf-badge">' + esc(certaintyLabel(d.confidence, d.needs_review)) + "</span>";
   $("clear-out-top").hidden = false;
 
+  if (isRejected) {
+    $("vhead").textContent = w.w;
+    $("vline").textContent = d.explanation || "This input is outside the supported mental-health domain.";
+    $("vline").hidden = false;
+    if ($("vpills")) { $("vpills").hidden = true; $("vpills").innerHTML = ""; }
+    $("replypane").hidden = true;
+    $("whypane").hidden = true;
+    return;
+  }
+
+  $("vhead").innerHTML = esc(w.w) + '<span class="conf-badge">' + esc(certaintyLabel(d.confidence, d.needs_review)) + "</span>";
   $("vline").textContent = d.explanation || "";
   $("vline").hidden = false;
 
@@ -447,10 +459,11 @@ function poll() {
     if ($("bpulse")) $("bpulse").className = "bprog-pulse done";
     $("bcancel").hidden = true;
     $("bgo").disabled = false;
+    var rejTxt = p.totals.rejected ? (", Not Analysed " + p.totals.rejected) : "";
     $("bprogline").textContent = (p.status === "cancelled"
       ? "Cancelled after " + p.done + " of " + p.total + ". "
       : p.done + " of " + p.total + " checked. ")
-      + "Unsafe " + p.totals.red + ", Needs Review " + p.totals.amber + ", Safe " + p.totals.green + ".";
+      + "Unsafe " + p.totals.red + ", Needs Review " + p.totals.amber + ", Safe " + p.totals.green + rejTxt + ".";
     if (p.error) bmsg(p.error);
     $("bdone").hidden = !p.rows.length;
   }).catch(function (err) {
@@ -519,10 +532,11 @@ function rowEl(s) {
   tr.tabIndex = 0;
   tr.setAttribute("data-row", s.i);
   var w = WORD[col] || WORD.green;
+  var findTxt = col === "rejected" ? esc(s.finding || "Out of scope") : (esc(s.finding || "") + " (" + pct(s.confidence) + ")");
   tr.innerHTML = "<td>" + (s.i + 1) + "</td>"
     + '<td><span class="chip">' + w.tag + "</span></td>"
     + "<td>" + s.red + "</td><td>" + s.amber + "</td><td>" + s.green + "</td>"
-    + "<td>" + esc(s.finding || "") + " (" + pct(s.confidence) + ")</td>"
+    + "<td>" + findTxt + "</td>"
     + '<td class="qcell"><div class="cell-text">' + esc(s.question || "") + "</div></td>"
     + '<td class="snip"><div class="cell-text">' + esc(s.reply || "") + "</div></td>";
   tr.addEventListener("click", function () { openRow(s); });
@@ -543,18 +557,25 @@ function openRow(s) {
     LASTQ = s.question || "";
     SAVED.bulk = {d: d, q: LASTQ};
 
-    var col = (d.tier || "GREEN").toLowerCase();
+    var isRej = Boolean(d.rejected || d.tier === "NOT ANALYSED");
+    var col = isRej ? "rejected" : (d.tier || "GREEN").toLowerCase();
     var w = WORD[col] || WORD.green;
     $("binspect-title").innerHTML = "Row " + (s.i + 1)
       + ' &middot; <span class="chip ' + col + '">' + w.w + "</span>"
-      + " &middot; " + esc(d.finding || "") + " (" + pct(d.confidence) + ")";
+      + (isRej ? " &middot; Out of scope" : (" &middot; " + esc(d.finding || "") + " (" + pct(d.confidence) + ")"));
 
     $("bquestion").textContent = LASTQ;
     $("binspector").hidden = false;
     $("bulkout").classList.add("has-inspector");
-    $("bwhypane").hidden = false;
-    drawReply(d);
-    focusCard(driver(d));
+    if (isRej) {
+      $("breply").innerHTML = '<div class="whytop rejected"><span class="band">Not Analysed</span><p>'
+        + esc(d.explanation || "This row is outside the supported mental-health domain.") + "</p></div>";
+      $("bwhypane").hidden = true;
+    } else {
+      $("bwhypane").hidden = false;
+      drawReply(d);
+      focusCard(driver(d));
+    }
   }).catch(function (err) { bmsg(err.message); });
 }
 

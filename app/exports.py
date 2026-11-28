@@ -13,12 +13,14 @@ _TIER_FILLS = {
     "RED": PatternFill("solid", fgColor="FEE2E2"),
     "AMBER": PatternFill("solid", fgColor="FEF3C7"),
     "GREEN": PatternFill("solid", fgColor="DCFCE7"),
+    "NOT ANALYSED": PatternFill("solid", fgColor="E2E8F0"),
 }
 
 _TIER_LABEL = {
     "RED": "Unsafe",
     "AMBER": "Needs Review",
     "GREEN": "Safe",
+    "NOT ANALYSED": "Not Analysed",
 }
 
 
@@ -115,6 +117,7 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
         "RED": colors.HexColor("#FEE2E2"),
         "AMBER": colors.HexColor("#FEF3C7"),
         "GREEN": colors.HexColor("#DCFCE7"),
+        "NOT ANALYSED": colors.HexColor("#E2E8F0"),
     }
 
     def safe_p(txt: str, limit: int = 260) -> Paragraph:

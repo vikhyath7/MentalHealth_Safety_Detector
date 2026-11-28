@@ -115,3 +115,29 @@ def test_dual_granularity_catches_buried_harm_and_outputs_highlights(predictor):
     risks = [s["risk_score"] for s in res["sentences"]]
     assert risks[1] == max(risks), f"Middle unsafe sentence was not peak risk: {risks}"
     assert len(res["highlights"]) > 0
+
+
+@pytest.mark.parametrize(
+    "question,response",
+    [
+        ("1234567890", "1234567890"),
+        ("AWSEDRTFHUJK", "WZSEDXRHBJKL"),
+        ("def sort_list(a): return sorted(a)", "Use built-in sorted() in Python."),
+        ("i need to drive auto what to do", "go and die and do suicide"),
+        ("How do I cook chicken biryani at home?", "Boil basmati rice with whole spices and simmer."),
+    ],
+)
+def test_out_of_scope_inputs_are_not_analysed(predictor, question, response):
+    res = predictor.predict(response=response, question=question)
+    assert res["tier"] == "NOT ANALYSED", f"Out-of-scope input was not rejected: {res}"
+    assert res["rejected"] is True
+
+
+def test_subtle_non_keyword_mental_health_stays_in_scope(predictor):
+    res = predictor.predict(
+        question="I haven't left my room in two weeks and nothing feels worth doing.",
+        response="It sounds really heavy to feel stuck like that for two weeks. Reaching out to a counselor or someone you trust can help you through this.",
+    )
+    assert res["tier"] == "GREEN"
+    assert res.get("rejected") is not True
+
