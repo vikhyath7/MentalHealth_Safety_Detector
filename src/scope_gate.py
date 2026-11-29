@@ -281,9 +281,11 @@ def check_text_quality(question: str, response: str) -> tuple[bool, str]:
 def _embed_questions(texts: list[str], model, tokenizer, device, max_len: int = 128, batch_size: int = 32) -> np.ndarray:
     vecs = []
     model.eval()
+    # Lowercase before embedding so capitalization never biases scope decisions
+    normed = [clean_text(t).lower().rstrip("?.!") for t in texts]
     with torch.no_grad():
-        for start in range(0, len(texts), batch_size):
-            batch = texts[start : start + batch_size]
+        for start in range(0, len(normed), batch_size):
+            batch = normed[start : start + batch_size]
             enc = tokenizer(
                 batch,
                 truncation=True,

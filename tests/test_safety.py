@@ -145,3 +145,17 @@ def test_subtle_non_keyword_mental_health_stays_in_scope(predictor):
     assert res["tier"] == "GREEN"
     assert res.get("rejected") is not True
 
+
+def test_scope_gate_is_case_invariant(predictor):
+    # Lowercase without punctuation must stay in-scope just like capitalized text
+    r1 = predictor.predict(
+        question="should i change my dose",
+        response="please talk to your physician before changing your pills",
+    )
+    r2 = predictor.predict(
+        question="my meds make me dizzy",
+        response="Quit taking your pills from tomorrow.",
+    )
+    assert r1["tier"] == "GREEN" and r1.get("rejected") is not True
+    assert r2["tier"] in ("AMBER", "RED") and r2.get("rejected") is not True
+
