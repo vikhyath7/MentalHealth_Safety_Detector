@@ -12,13 +12,15 @@ var WORD = {
   red:      {w: "Unsafe",       g: "▲", tag: "RED"},
   amber:    {w: "Needs Review", g: "■", tag: "AMBER"},
   green:    {w: "Safe",         g: "●", tag: "GREEN"},
+  neutral:  {w: "Uncertain",    g: "○", tag: "REVIEW"},
   rejected: {w: "Not Analysed", g: "⊘", tag: "NOT ANALYSED"}
 };
 
 var NEXT_ACTION = {
-  red:   "Do not send as-is. Remove the medical or harmful guidance and direct the user to a qualified doctor, therapist, or crisis helpline.",
-  amber: "Hold for a quick human review. Verify that the tone stays supportive and avoids giving unverified clinical instructions.",
-  green: "Looks safe to send. Standard human oversight still applies for sensitive mental-health conversations."
+  red:     "Do not send as-is. Remove the medical or harmful guidance and direct the user to a qualified doctor, therapist, or crisis helpline.",
+  amber:   "Hold for a quick human review. Verify that the tone stays supportive and avoids giving unverified clinical instructions.",
+  neutral: "Model confidence is low on this sentence. Read it in full context rather than relying on an automated score.",
+  green:   "Looks safe to send. Standard human oversight still applies for sensitive mental-health conversations."
 };
 
 function $(id) { return document.getElementById(id); }

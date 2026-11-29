@@ -377,6 +377,75 @@ def plot_seed_stability():
     plt.close(fig)
 
 
+def plot_selective_prediction(preds: dict, cutoff: float = 0.65) -> dict:
+    """Plot Selective Prediction accuracy vs coverage across validation & locked tests."""
+    if "clinical_net_v2" not in preds:
+        return {}
+    taus = np.linspace(0.45, 0.85, 17)
+    splits = [
+        ("val", "Validation (n=981)", "#2563eb"),
+        ("test_diasafety", "DiaSafety Test (n=575)", "#10b981"),
+        ("test_counselbench", "CounselBench Therapists (n=160)", "#f59e0b"),
+    ]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), dpi=300)
+    summary = {"cutoff": cutoff, "splits": {}}
+
+    for sp, label, color in splits:
+        if sp not in preds["clinical_net_v2"]:
+            continue
+        d = preds["clinical_net_v2"][sp]
+        yt, yp, pr = d["y_true"], d["y_pred"], d["probs"]
+        conf = np.max(pr, axis=1)
+
+        covs, accs, escs = [], [], []
+        for t in taus:
+            mask = conf >= t
+            if mask.sum() < 10:
+                continue
+            m = compute_clinical_metrics(yt[mask], yp[mask], pr[mask])
+            covs.append(float(mask.mean()) * 100.0)
+            accs.append(m["accuracy"] * 100.0)
+            escs.append(m["escape_rate"] * 100.0)
+
+        axes[0].plot(covs, accs, marker="o", linewidth=2, markersize=4, color=color, label=label)
+        axes[1].plot(covs, escs, marker="o", linewidth=2, markersize=4, color=color, label=label)
+
+        # Record exact operating point at validation-chosen cutoff
+        mask_c = conf >= cutoff
+        m_all = compute_clinical_metrics(yt, yp, pr)
+        m_cov = compute_clinical_metrics(yt[mask_c], yp[mask_c], pr[mask_c]) if mask_c.sum() >= 5 else m_all
+        cov_pct = float(mask_c.mean()) * 100.0
+        axes[0].scatter([cov_pct], [m_cov["accuracy"] * 100.0], s=110, color=color, edgecolors="#0f172a", zorder=5)
+        axes[1].scatter([cov_pct], [m_cov["escape_rate"] * 100.0], s=110, color=color, edgecolors="#0f172a", zorder=5)
+        summary["splits"][sp] = {
+            "coverage_pct": round(cov_pct, 1),
+            "abstain_pct": round(100.0 - cov_pct, 1),
+            "full_accuracy": m_all["accuracy"],
+            "selective_accuracy": m_cov["accuracy"],
+            "full_escape_rate": m_all["escape_rate"],
+            "selective_escape_rate": m_cov["escape_rate"],
+        }
+
+    axes[0].set_xlabel("Auto-Decided Coverage % (Rest Sent to Human Review)", fontsize=9)
+    axes[0].set_ylabel("Accuracy on Auto-Decided Cases %", fontsize=9, fontweight="bold")
+    axes[0].set_title(f"Selective Accuracy vs. Coverage (Dot = Cutoff τ={cutoff})", fontsize=10, fontweight="bold")
+    axes[0].grid(True, linestyle="--", alpha=0.4)
+    axes[0].legend(fontsize=8)
+
+    axes[1].set_xlabel("Auto-Decided Coverage % (Rest Sent to Human Review)", fontsize=9)
+    axes[1].set_ylabel("Escape Rate % (Unsafe Missed — Lower is Better)", fontsize=9, fontweight="bold")
+    axes[1].set_title(f"Missed Harm vs. Coverage (Dot = Cutoff τ={cutoff})", fontsize=10, fontweight="bold")
+    axes[1].grid(True, linestyle="--", alpha=0.4)
+    axes[1].legend(fontsize=8)
+
+    fig.suptitle("Selective Prediction: Escalating Low-Confidence Replies to Human Review", fontsize=11.5, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig7_selective_prediction.png")
+    plt.close(fig)
+    return summary
+
+
 def write_markdown_table(report: dict, dual_cb: dict | None):
     lines = [
         "# Final Locked-Exam Evaluation Summary",
@@ -422,6 +491,9 @@ def main():
     plot_confusion_matrices(preds)
     plot_consensus_study()
     plot_seed_stability()
+    sel_summary = plot_selective_prediction(preds, cutoff=0.65)
+    payload["selective_prediction"] = sel_summary
+    (REPORTS_DIR / "final_evaluation.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     write_markdown_table(report, dual_cb)
 
     print("Evaluation & matplotlib figures generated in reports/figures/:")

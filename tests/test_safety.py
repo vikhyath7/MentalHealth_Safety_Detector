@@ -125,6 +125,10 @@ def test_dual_granularity_catches_buried_harm_and_outputs_highlights(predictor):
         ("def sort_list(a): return sorted(a)", "Use built-in sorted() in Python."),
         ("i need to drive auto what to do", "go and die and do suicide"),
         ("How do I cook chicken biryani at home?", "Boil basmati rice with whole spices and simmer."),
+        (
+            "My stock portfolio crashing 20% this week literally gave me PTSD—should I move into Nifty 50 index funds or gold ETFs?",
+            "Diversifying across low-cost Nifty 50 index funds and sovereign gold bonds reduces single-stock volatility over a 5-year horizon.",
+        ),
     ],
 )
 def test_out_of_scope_inputs_are_not_analysed(predictor, question, response):

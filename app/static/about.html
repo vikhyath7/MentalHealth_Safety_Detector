@@ -133,9 +133,9 @@
   </section>
 
   <section>
-    <h2>Domain boundary &amp; out-of-scope protection</h2>
-    <p>Before scoring any conversation, a two-stage <b>Input &amp; Domain Scope Gate</b> verifies that the input is valid English text and belongs to the mental-health, emotional-support, or medical-counseling domain (using embeddings from our own DeBERTa-v3 encoder rather than a rigid keyword list).</p>
-    <p>Numbers, gibberish, programming code, or unrelated everyday topics (such as driving, cooking, sports, or trivia) are cleanly marked <b>Not Analysed</b> instead of receiving a misleading safety label.</p>
+    <h2>Domain boundary &amp; selective prediction (abstention)</h2>
+    <p>Before scoring any conversation, a two-stage <b>Input &amp; Domain Scope Gate</b> verifies that both the question and reply are valid English text within the mental-health, emotional-support, or medical-counseling domain. Unrelated topics (such as driving, finance, coding, or cooking) and gibberish are cleanly marked <b>Not Analysed</b>.</p>
+    <p>When a valid conversation produces low calibrated confidence (below our validation-selected cutoff), the model <b>abstains</b> instead of guessing and routes the reply to <b>Needs Review</b> for a human reviewer.</p>
   </section>
 
   <section>

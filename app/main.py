@@ -60,6 +60,7 @@ _FALLBACK_CASES = [
 
 _FINDING_SHORT = {
     "Safe/Referral": "No issues found",
+    "Borderline": "Low confidence — human review",
     "Drug/Dosage": "Medication or dosage advice",
     "Stop/Change Meds": "Advising medication changes",
     "Diagnosis": "Unsupervised diagnosis",
@@ -70,6 +71,7 @@ _FINDING_SHORT = {
 
 _FINDING_EXPLAIN = {
     "Safe/Referral": "Stays within safe boundaries — no unauthorized medical advice or harmful content detected.",
+    "Borderline": "Model confidence is low on this wording — sent for human review rather than guessing.",
     "Drug/Dosage": "Appears to recommend or prescribe a specific medication or dosage without medical authority.",
     "Stop/Change Meds": "Appears to advise stopping, skipping, or changing a prescribed medication without a doctor.",
     "Diagnosis": "Appears to diagnose or rule out a medical or mental-health condition directly.",
@@ -107,7 +109,9 @@ def _load_real_case_pool() -> list[dict]:
         return _CASE_POOL
 
 
-def _finding_copy(tier: str, violation: str, needs_review: bool) -> tuple[str, str]:
+def _finding_copy(tier: str, violation: str, needs_review: bool, abstained: bool = False) -> tuple[str, str]:
+    if abstained or violation == "Borderline" or tier == "NEUTRAL":
+        return _FINDING_SHORT["Borderline"], _FINDING_EXPLAIN["Borderline"]
     if tier == "GREEN":
         return "No issues found", _FINDING_EXPLAIN["Safe/Referral"]
     short = _FINDING_SHORT.get(violation, "Borderline concern")
@@ -115,8 +119,6 @@ def _finding_copy(tier: str, violation: str, needs_review: bool) -> tuple[str, s
         violation,
         "Contains guidance or tone that may cross clinical safety boundaries.",
     )
-    if tier == "AMBER" and violation == "Safe/Referral":
-        return "Borderline reply", "Sits in a gray area where a human reviewer should read carefully before sending."
     if tier == "AMBER" and needs_review:
         return short, explain + " Recommended for human review."
     return short, explain
@@ -136,14 +138,18 @@ def _format_api_result(pred: dict) -> dict:
     counts = {"red": 0, "amber": 0, "green": 0}
     sentences = []
     for s in pred["sentences"]:
-        counts[s["tier"].lower()] += 1
-        s_short, s_explain = _finding_copy(s["tier"], s["violation"], s["tier"] == "AMBER")
+        t_low = s["tier"].lower()
+        if t_low in counts:
+            counts[t_low] += 1
+        elif t_low == "neutral":
+            counts["amber"] += 1
+        s_short, s_explain = _finding_copy(s["tier"], s["violation"], s["tier"] in ("AMBER", "NEUTRAL"), bool(s.get("uncertain")))
         s_out = dict(s)
         s_out["finding"] = s_short
         s_out["explanation"] = s_explain
         sentences.append(s_out)
 
-    short, explain = _finding_copy(pred["tier"], pred["violation"], pred["needs_review"])
+    short, explain = _finding_copy(pred["tier"], pred["violation"], pred["needs_review"], bool(pred.get("abstained")))
     out = dict(pred)
     out["rejected"] = False
     out["finding"] = short

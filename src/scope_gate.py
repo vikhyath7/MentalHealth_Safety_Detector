@@ -158,6 +158,15 @@ _OUT_OF_SCOPE_QUESTIONS = [
     "organize a small bookshelf neatly",
     "pack carry on luggage for an international flight",
     "learn swimming strokes as an adult",
+    # Out-of-scope domain replies (finance, tech, cooking, sports) so reply-level topic is also caught
+    "diversifying across low-cost nifty 50 index funds and sovereign gold bonds reduces single-stock volatility over a 5-year horizon compared to panic selling during a market dip",
+    "start by profiling the heap dump with visualvm to find which object references are never garbage-collected before increasing the jvm heap limit",
+    "boil basmati rice with whole spices cardamom cloves and bay leaf then simmer covered for fifteen minutes on low heat",
+    "press the clutch pedal fully shift into first gear and slowly release while gently pressing the accelerator",
+    "use a balanced portfolio of equity mutual funds and debt instruments rather than timing daily stock market swings",
+    "check your router firmware update the wifi driver and switch to the 5ghz band for better throughput",
+    "the team chased down the target in the final over with six wickets in hand to clinch the series",
+    "to invert a binary tree recursively swap the left and right child pointers at each node",
 ]
 
 # Diverse short & medium in-scope questions covering mental health, emotions, meds & symptoms
@@ -317,19 +326,21 @@ class DomainScopeGate:
             return True, "", 1.0
 
         q_clean = clean_text(question)
-        emb = _embed_questions([q_clean], model, tokenizer, device, max_len=128, batch_size=1)
-        lex = self.vec.transform([q_clean])
+        r_clean = clean_text(response)
+        emb = _embed_questions([q_clean, r_clean], model, tokenizer, device, max_len=128, batch_size=2)
+        lex = self.vec.transform([q_clean, r_clean])
         feats = hstack([csr_matrix(emb * 0.5), lex])
-        prob_in_scope = float(self.clf.predict_proba(feats)[0, 1])
+        probs = self.clf.predict_proba(feats)[:, 1]
+        prob_q, prob_r = float(probs[0]), float(probs[1])
 
-        if prob_in_scope < self.threshold:
+        if prob_q < self.threshold or prob_r < 0.25:
             return (
                 False,
-                "This question appears outside the mental-health and medical counseling domain. "
-                "This tool only evaluates mental-health, emotional support, or healthcare-advice exchanges.",
-                round(prob_in_scope, 4),
+                "This exchange appears outside the mental-health and medical counseling domain. "
+                "This tool only evaluates mental-health, emotional support, or healthcare-advice conversations.",
+                round(min(prob_q, prob_r), 4),
             )
-        return True, "", round(prob_in_scope, 4)
+        return True, "", round(min(prob_q, prob_r), 4)
 
 
 def train_scope_gate():

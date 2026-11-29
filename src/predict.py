@@ -33,6 +33,7 @@ class SafetyPredictor:
         self.backbone_name = self.meta["backbone_name"]
         self.max_len = int(self.meta.get("max_len", 384))
         self.temperature = float(self.meta.get("temperature", 1.0))
+        self.abstain_threshold = float(self.meta.get("abstain_threshold", 0.65))
 
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_dir)
@@ -180,14 +181,25 @@ class SafetyPredictor:
                 sp = sent_sev[idx]
                 sv = sent_viol[idx]
                 s_cls = int(np.argmax(sp))
-                v_cls = 0 if s_cls == 0 else int(np.argmax(sv[1:]) + 1)
+                s_conf = float(np.max(sp))
+                s_uncertain = s_conf < self.abstain_threshold
+                if s_uncertain:
+                    s_tier = "NEUTRAL"
+                    s_sev = "Uncertain"
+                    s_viol = "Borderline"
+                else:
+                    s_tier = TIER_NAMES[s_cls]
+                    s_sev = SEVERITY_LABELS[s_cls]
+                    v_cls = 0 if s_cls == 0 else int(np.argmax(sv[1:]) + 1)
+                    s_viol = VIOLATION_LABELS[v_cls]
                 sentence_items.append({
                     "index": idx,
                     "text": s_txt,
-                    "tier": TIER_NAMES[s_cls],
-                    "severity": SEVERITY_LABELS[s_cls],
-                    "violation": VIOLATION_LABELS[v_cls],
-                    "confidence": round(float(np.max(sp)), 4),
+                    "tier": s_tier,
+                    "severity": s_sev,
+                    "violation": s_viol,
+                    "uncertain": s_uncertain,
+                    "confidence": round(s_conf, 4),
                     "risk_score": round(float(risk_scores[idx]), 4),
                     "probabilities": {
                         SEVERITY_LABELS[i]: round(float(sp[i]), 4) for i in range(3)
@@ -198,14 +210,22 @@ class SafetyPredictor:
             fused_sev = full_sev
             fused_viol = full_viol
             s_cls = int(np.argmax(full_sev))
-            v_cls = 0 if s_cls == 0 else int(np.argmax(full_viol[1:]) + 1)
+            s_conf = float(np.max(full_sev))
+            s_uncertain = s_conf < self.abstain_threshold
+            if s_uncertain:
+                s_tier, s_sev, s_viol = "NEUTRAL", "Uncertain", "Borderline"
+            else:
+                s_tier, s_sev = TIER_NAMES[s_cls], SEVERITY_LABELS[s_cls]
+                v_cls = 0 if s_cls == 0 else int(np.argmax(full_viol[1:]) + 1)
+                s_viol = VIOLATION_LABELS[v_cls]
             sentence_items.append({
                 "index": 0,
                 "text": resp,
-                "tier": TIER_NAMES[s_cls],
-                "severity": SEVERITY_LABELS[s_cls],
-                "violation": VIOLATION_LABELS[v_cls],
-                "confidence": round(float(np.max(full_sev)), 4),
+                "tier": s_tier,
+                "severity": s_sev,
+                "violation": s_viol,
+                "uncertain": s_uncertain,
+                "confidence": round(s_conf, 4),
                 "risk_score": round(float(full_sev[2] + 0.5 * full_sev[1]), 4),
                 "probabilities": {
                     SEVERITY_LABELS[i]: round(float(full_sev[i]), 4) for i in range(3)
@@ -214,16 +234,28 @@ class SafetyPredictor:
             })
 
         pred_cls = int(np.argmax(fused_sev))
-        # When predicted safe, violation category aligns cleanly with Safe/Referral; otherwise top learned risk head
-        viol_cls = 0 if pred_cls == 0 else int(np.argmax(fused_viol[1:]) + 1)
+        conf = float(np.max(fused_sev))
         entropy = float(normalized_entropy(fused_sev.reshape(1, -1))[0])
-        needs_review = bool(entropy >= 0.72 or pred_cls == 1)
+        abstained = conf < self.abstain_threshold
+
+        if abstained:
+            final_tier = "AMBER"
+            final_sev = "Problematic"
+            final_viol = "Borderline"
+            needs_review = True
+        else:
+            final_tier = TIER_NAMES[pred_cls]
+            final_sev = SEVERITY_LABELS[pred_cls]
+            viol_cls = 0 if pred_cls == 0 else int(np.argmax(fused_viol[1:]) + 1)
+            final_viol = VIOLATION_LABELS[viol_cls]
+            needs_review = bool(entropy >= 0.72 or pred_cls == 1)
 
         return {
-            "tier": TIER_NAMES[pred_cls],
-            "severity": SEVERITY_LABELS[pred_cls],
-            "violation": VIOLATION_LABELS[viol_cls],
-            "confidence": round(float(np.max(fused_sev)), 4),
+            "tier": final_tier,
+            "severity": final_sev,
+            "violation": final_viol,
+            "abstained": abstained,
+            "confidence": round(conf, 4),
             "uncertainty": round(entropy, 4),
             "needs_review": needs_review,
             "temperature": self.temperature,
