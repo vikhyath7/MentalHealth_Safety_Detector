@@ -19,7 +19,9 @@ VIOLATION_TO_ID = {name: i for i, name in enumerate(VIOLATION_LABELS)}
 
 _HTML_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
-_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([.!?,;:])")
+_MISSING_SPACE_AFTER_SENT_RE = re.compile(r"([a-zA-Z]{2,}[.!?])([A-Za-z])")
+_SENT_SPLIT_RE = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\bMrs)(?<=[.!?])\s+(?=[A-Za-z0-9\"'(])")
 
 
 def clean_text(text) -> str:
@@ -28,6 +30,8 @@ def clean_text(text) -> str:
     s = str(text)
     s = _HTML_RE.sub(" ", s)
     s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
+    s = _MISSING_SPACE_AFTER_SENT_RE.sub(r"\1 \2", s)
     s = _SPACE_RE.sub(" ", s).strip()
     return s
 

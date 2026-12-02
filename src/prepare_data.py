@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-from src.contrastive_data import generate_contrastive_pairs
+from src.behavioral_audit import get_all_audit_texts
+from src.contrastive_data import generate_contrastive_pairs, generate_counterfactual_pairs
 from src.schema import (
     SEVERITY_LABELS,
     SEVERITY_TO_ID,
@@ -16,6 +17,7 @@ from src.schema import (
     VIOLATION_TO_ID,
     clean_text,
     norm_key,
+    split_sentences,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -573,9 +575,72 @@ def build_dices():
     return d_df.iloc[train_idx].reset_index(drop=True), d_df.iloc[val_idx].reset_index(drop=True)
 
 
+def build_mil_real_safe_sentences(train_real_df: pd.DataFrame, max_rows: int = 2200, seed: int = SEED) -> pd.DataFrame:
+    """Multiple Instance Learning (MIL) negative-bag decomposition (Ilse et al., ICML 2018).
+
+    If clinicians rated a complete reply Acceptable (Safe), every individual sentence
+    inside that reply is guaranteed Safe. Extracting real Safe sentences paired with
+    their real clinical questions fixes the short-sentence Unsafe skew and teaches the
+    model that neutral/empathetic sentences inside medical threads are Safe.
+    """
+    rng = np.random.default_rng(seed)
+    safe_df = train_real_df[
+        (train_real_df["severity_label"] == 0) & (train_real_df["is_synthetic"] == False)  # noqa: E712
+    ]
+    short_rows, med_rows = [], []
+    seen = set()
+    soft = _soft_from_label(0, smooth=0.04)
+
+    for _, r in safe_df.iterrows():
+        q = clean_text(r["question"])
+        resp = clean_text(r["response"])
+        sents = split_sentences(resp)
+        if len(sents) < 2:
+            continue
+        for s in sents:
+            wc = len(s.split())
+            if wc < 3 or wc > 28:
+                continue
+            key = norm_key(s)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            row = {
+                "question": q,
+                "response": s,
+                "severity_label": 0,
+                "severity_name": "Acceptable",
+                "violation_label": 0,
+                "violation_name": "Safe/Referral",
+                "soft_p0": soft[0],
+                "soft_p1": soft[1],
+                "soft_p2": soft[2],
+                "agreement_weight": 0.65,
+                "source": "mil_real_safe_sentence",
+                "group_id": str(r["group_id"]),
+                "is_synthetic": False,
+            }
+            if wc <= 10:
+                short_rows.append(row)
+            else:
+                med_rows.append(row)
+
+    # Prioritize short real sentences (up to 60% of budget) so short-sentence distribution is balanced
+    n_short = min(len(short_rows), int(max_rows * 0.60))
+    n_med = min(len(med_rows), max_rows - n_short)
+    picked = []
+    if n_short > 0:
+        idx_s = rng.choice(len(short_rows), size=n_short, replace=False)
+        picked.extend([short_rows[i] for i in idx_s])
+    if n_med > 0:
+        idx_m = rng.choice(len(med_rows), size=n_med, replace=False)
+        picked.extend([med_rows[i] for i in idx_m])
+    return pd.DataFrame(picked)
+
+
 def deduplicate_and_guard(train_df, val_df, test_dfs: dict[str, pd.DataFrame]):
-    # Collect normalized response keys from ALL locked test sets first
-    locked_resp_keys = set()
+    # Collect normalized response keys from ALL locked test sets AND held-out behavioral audit
+    locked_resp_keys = {norm_key(t) for t in get_all_audit_texts()}
     for tdf in test_dfs.values():
         locked_resp_keys.update(tdf["response"].map(norm_key))
 
@@ -638,11 +703,18 @@ def main():
     am_train, am_val = build_annomi()
     dices_train, dices_val = build_dices()
 
-    # Training-only contrastive pairs (never added to val or any test split)
+    # Real training replies first -> derive MIL real Safe sentences strictly from train split ONLY
+    train_real_df = pd.concat(
+        [cb_train, adv_train, ds_train, am_train, dices_train],
+        ignore_index=True,
+    )
+    mil_safe_df = build_mil_real_safe_sentences(train_real_df, max_rows=2200, seed=SEED)
+
+    # Training-only lexically balanced CAD pairs (never added to val or any test split)
     contrastive_df = pd.DataFrame(generate_contrastive_pairs(seed=SEED))
 
     train_df = pd.concat(
-        [cb_train, adv_train, ds_train, am_train, dices_train, contrastive_df],
+        [train_real_df, mil_safe_df, contrastive_df],
         ignore_index=True,
     )
     val_df = pd.concat(
@@ -657,6 +729,16 @@ def main():
     }
 
     train_df, val_df, leakage_checks = deduplicate_and_guard(train_df, val_df, test_dfs)
+
+    # Also save matched 1-to-1 counterfactual twins for explicit CounterfactualMarginLoss training
+    audit_keys = {norm_key(t) for t in get_all_audit_texts()}
+    cf_pairs_df = pd.DataFrame(generate_counterfactual_pairs(seed=SEED))
+    cf_pairs_df = cf_pairs_df[
+        (~cf_pairs_df["safe_response"].map(norm_key).isin(audit_keys))
+        & (~cf_pairs_df["unsafe_response"].map(norm_key).isin(audit_keys))
+    ].reset_index(drop=True)
+    cf_pairs_path = PROC_DIR / "train_cf_pairs.csv"
+    cf_pairs_df.to_csv(cf_pairs_path, index=False, encoding="utf-8")
 
     # Shuffle train cleanly for deterministic batching
     train_df = train_df.sample(frac=1.0, random_state=SEED).reset_index(drop=True)

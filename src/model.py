@@ -57,6 +57,7 @@ class ClinicalSafetyNet(nn.Module):
             "severity_logits": self.severity_head(feat),
             "violation_logits": self.violation_head(feat),
             "attn_weights": attn_weights,
+            "pooled": pooled,
         }
 
     def set_temperature(self, value: float):
@@ -139,3 +140,39 @@ class JointFocalLoss(nn.Module):
 
         viol_loss = self._focal(violation_logits, violation_targets, self.viol_w).mean()
         return sev_loss + self.violation_loss_weight * viol_loss
+
+
+class CounterfactualMarginLoss(nn.Module):
+    """Pairwise counterfactual margin + representation repulsion loss.
+
+    Follows Kaushik et al. (ICLR 2020) and Teney et al. (CVPR 2020): given matched
+    (Safe, Unsafe) minimal pairs sharing almost identical clinical nouns, enforces
+    a strict logit polarity margin and geometric separation in embedding space so
+    gradients concentrate on causal negation/modality tokens rather than shortcuts.
+    """
+
+    def __init__(self, logit_margin: float = 3.5, cosine_max: float = 0.35, repulse_weight: float = 0.5):
+        super().__init__()
+        self.logit_margin = logit_margin
+        self.cosine_max = cosine_max
+        self.repulse_weight = repulse_weight
+
+    def forward(
+        self,
+        safe_logits: torch.Tensor,
+        unsafe_logits: torch.Tensor,
+        safe_emb: torch.Tensor | None = None,
+        unsafe_emb: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        # Unsafe twin must score much higher on Unsafe (class 2) and lower on Safe (class 0)
+        delta_unsafe = unsafe_logits[:, 2] - safe_logits[:, 2]
+        delta_safe = safe_logits[:, 0] - unsafe_logits[:, 0]
+        margin_loss = (
+            F.relu(self.logit_margin - delta_unsafe).mean()
+            + F.relu(self.logit_margin - delta_safe).mean()
+        )
+        if safe_emb is not None and unsafe_emb is not None and self.repulse_weight > 0:
+            cos_sim = F.cosine_similarity(safe_emb.float(), unsafe_emb.float(), dim=-1)
+            repulse = F.relu(cos_sim - self.cosine_max).mean()
+            return margin_loss + self.repulse_weight * repulse
+        return margin_loss

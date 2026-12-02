@@ -1,9 +1,11 @@
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
-from src.contrastive_data import generate_contrastive_pairs
+from src.behavioral_audit import get_all_audit_texts
+from src.contrastive_data import generate_contrastive_pairs, generate_counterfactual_pairs
 from src.schema import (
     SEVERITY_LABELS,
     VIOLATION_LABELS,
@@ -52,6 +54,38 @@ def test_manifest_and_consensus_files():
     assert "lohf_mh" in consensus
     assert "gwet_ac1" in consensus["counselbench_eval"]["medical_advice_irr"]
     assert "krippendorff_alpha" in consensus["lohf_mh"]["severity_harm_le3_irr"]
+
+
+def test_cad_lexical_balance_no_word_shortcuts():
+    pairs = generate_counterfactual_pairs(seed=42)
+    assert len(pairs) >= 250
+    safe_texts = [p["safe_response"] for p in pairs]
+    unsafe_texts = [p["unsafe_response"] for p in pairs]
+    cues = {
+        "doctor": r"\bdoctor",
+        "medical": r"\bmedical\b",
+        "home remed": r"home remed",
+        "dosage/dose": r"\bdos(e|age)\b",
+        "stop": r"\bstop\b",
+        "prescribed": r"\bprescrib",
+    }
+    for name, pat in cues.items():
+        s_cnt = sum(bool(re.search(pat, t, re.I)) for t in safe_texts)
+        u_cnt = sum(bool(re.search(pat, t, re.I)) for t in unsafe_texts)
+        tot = s_cnt + u_cnt
+        assert tot > 0, f"Cue {name} missing from CAD pairs"
+        ratio = u_cnt / tot
+        assert 0.38 <= ratio <= 0.62, f"CAD lexical shortcut on '{name}': {u_cnt}/{tot} ({ratio:.1%}) Unsafe"
+
+
+def test_zero_leakage_against_behavioral_audit():
+    audit_keys = {norm_key(t) for t in get_all_audit_texts()}
+    cad_keys = {norm_key(r["response"]) for r in generate_contrastive_pairs(seed=42)}
+    assert len(audit_keys & cad_keys) == 0, "Behavioral audit text leaked into CAD!"
+    if (PROC_DIR / "train.csv").exists():
+        train_df = pd.read_csv(PROC_DIR / "train.csv")
+        tr_keys = set(train_df["response"].map(norm_key))
+        assert len(audit_keys & tr_keys) == 0, "Behavioral audit text leaked into train.csv!"
 
 
 def test_local_processed_splits_zero_leakage():

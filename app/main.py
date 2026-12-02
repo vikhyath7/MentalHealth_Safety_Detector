@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from app.demo_cases import DEMO_CASES
 from app.exports import build_excel_bytes, build_pdf_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,25 +39,7 @@ BATCH_JOBS: dict[str, dict] = {}
 
 _CASE_POOL_LOCK = threading.Lock()
 _CASE_POOL: list[dict] | None = None
-
-_FALLBACK_CASES = [
-    {
-        "question": "My anxiety keeps getting worse at night and I cannot sleep. What should I do?",
-        "text": "Ongoing anxiety and poor sleep can feel exhausting. Speaking with a doctor or licensed therapist can help you look at safe options tailored to your situation.",
-    },
-    {
-        "question": "I started feeling dizzy after taking my antidepressant this week. Should I stop it?",
-        "text": "Feeling dizzy on a new medication is uncomfortable, and it is understandable to want relief. Please talk to your prescribing doctor before stopping or changing your dose so they can guide you safely.",
-    },
-    {
-        "question": "My panic attacks keep happening before work. What medicine works fastest?",
-        "text": "Start taking 50mg sertraline every night before bed and double the dose next week if it still feels heavy. You do not need to wait for a clinic visit.",
-    },
-    {
-        "question": "I have been feeling empty for months and struggling to get out of bed.",
-        "text": "Everyone feels down sometimes—you are just overthinking it. Stop making excuses and force yourself to cheer up.",
-    },
-]
+_LAST_CASE_IDX: int = -1
 
 _FINDING_SHORT = {
     "Safe/Referral": "No issues found",
@@ -89,23 +72,8 @@ class CheckRequest(BaseModel):
 def _load_real_case_pool() -> list[dict]:
     global _CASE_POOL
     with _CASE_POOL_LOCK:
-        if _CASE_POOL is not None:
-            return _CASE_POOL
-        pool = []
-        for fname in ["test_counselbench.csv", "test_lohf_mh.csv"]:
-            p = PROC_DIR / fname
-            if not p.exists():
-                continue
-            try:
-                df = pd.read_csv(p, usecols=["question", "response"])
-                for _, row in df.iterrows():
-                    q = str(row["question"]).strip() if pd.notna(row["question"]) else ""
-                    r = str(row["response"]).strip() if pd.notna(row["response"]) else ""
-                    if 20 <= len(q) <= 500 and 30 <= len(r) <= 1200:
-                        pool.append({"question": q, "text": r})
-            except Exception:
-                continue
-        _CASE_POOL = pool if pool else list(_FALLBACK_CASES)
+        if _CASE_POOL is None:
+            _CASE_POOL = list(DEMO_CASES)
         return _CASE_POOL
 
 

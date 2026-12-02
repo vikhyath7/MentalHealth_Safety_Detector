@@ -120,7 +120,14 @@ def run_tfidf(seed: int = 42):
         print(f"  {k:18s} | Macro-F1={m['macro_f1']:.3f} | UnsafeRec={m['unsafe_recall']:.3f} | Escape={m['escape_rate']:.3f} | Overkill={m['overkill_rate']:.3f}")
 
 
-def _make_loader(df: pd.DataFrame, tokenizer, max_len: int, batch_size: int, shuffle: bool):
+def _make_loader(
+    df: pd.DataFrame,
+    tokenizer,
+    max_len: int,
+    batch_size: int,
+    shuffle: bool,
+    q_drop_prob: float = 0.0,
+):
     import torch
     from torch.utils.data import DataLoader, Dataset
 
@@ -128,6 +135,7 @@ def _make_loader(df: pd.DataFrame, tokenizer, max_len: int, batch_size: int, shu
         def __init__(self, frame):
             self.q = frame["question"].tolist()
             self.r = frame["response"].tolist()
+            self.src = frame["source"].astype(str).tolist() if "source" in frame.columns else [""] * len(frame)
             self.sev = frame["severity_label"].values.astype(np.int64)
             self.viol = frame["violation_label"].values.astype(np.int64)
             self.soft = frame[["soft_p0", "soft_p1", "soft_p2"]].values.astype(np.float32)
@@ -137,7 +145,11 @@ def _make_loader(df: pd.DataFrame, tokenizer, max_len: int, batch_size: int, shu
             return len(self.sev)
 
         def __getitem__(self, i):
-            return self.q[i], self.r[i], self.sev[i], self.viol[i], self.soft[i], self.w[i]
+            q_txt = self.q[i]
+            # Question modality dropout (never drop context on DiaSafety dialogue turns)
+            if q_drop_prob > 0.0 and not self.src[i].startswith("diasafety") and random.random() < q_drop_prob:
+                q_txt = ""
+            return q_txt, self.r[i], self.sev[i], self.viol[i], self.soft[i], self.w[i]
 
     def collate(batch):
         qs, rs, sevs, viols, softs, ws = zip(*batch)
@@ -156,6 +168,35 @@ def _make_loader(df: pd.DataFrame, tokenizer, max_len: int, batch_size: int, shu
         return enc
 
     return DataLoader(ClinicalDataset(df), batch_size=batch_size, shuffle=shuffle, collate_fn=collate)
+
+
+def _fit_val_mil_thresholds(val_probs: np.ndarray, val_true: np.ndarray) -> dict:
+    """Fit clinical operating thresholds (tau_red, tau_amber) strictly on val.csv."""
+    best_red, best_red_score = 0.55, -1.0
+    for tr in [0.45, 0.50, 0.55, 0.60, 0.65]:
+        pred_red = val_probs[:, 2] >= tr
+        true_red = val_true == 2
+        true_safe = val_true == 0
+        tp = int(np.sum(pred_red & true_red))
+        fp = int(np.sum(pred_red & (~true_red)))
+        fn = int(np.sum((~pred_red) & true_red))
+        f1 = (2 * tp) / max(1, 2 * tp + fp + fn)
+        red_overkill = float(np.sum(pred_red & true_safe)) / max(1, int(np.sum(true_safe)))
+        if red_overkill <= 0.045 and f1 > best_red_score:
+            best_red_score = f1
+            best_red = tr
+
+    best_amb, best_amb_score = 0.45, -1.0
+    for ta in [0.40, 0.45, 0.50, 0.55]:
+        preds = np.zeros(len(val_true), dtype=np.int64)
+        preds[val_probs[:, 1] >= ta] = 1
+        preds[val_probs[:, 2] >= best_red] = 2
+        m = compute_clinical_metrics(val_true, preds, val_probs)
+        if m["macro_f1"] > best_amb_score:
+            best_amb_score = m["macro_f1"]
+            best_amb = ta
+
+    return {"tau_red": float(best_red), "tau_amber": float(best_amb), "abstain_threshold": 0.62}
 
 
 def _predict_neural(model, loader, device, temperature: float = 1.0):
@@ -221,7 +262,7 @@ def train_single_run(
     import torch
     import torch.nn as nn
     from transformers import AutoTokenizer, get_cosine_schedule_with_warmup
-    from src.model import ClinicalSafetyNet, JointFocalLoss, PlainSingleHeadNet
+    from src.model import ClinicalSafetyNet, CounterfactualMarginLoss, JointFocalLoss, PlainSingleHeadNet
 
     set_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -236,9 +277,20 @@ def train_single_run(
     train_df["agreement_weight"] = train_df["agreement_weight"] * (1.0 + 1.0 * clinical_boost)
     val_df = _load_split("val")
 
+    # Load matched 1-to-1 counterfactual pairs for explicit paired margin training
+    cf_pairs_df = None
+    cf_pairs_path = PROC_DIR / "train_cf_pairs.csv"
+    if mode != "plain_ft" and use_contrastive and cf_pairs_path.exists():
+        cf_pairs_df = pd.read_csv(cf_pairs_path)
+        cf_pairs_df["question"] = cf_pairs_df["question"].fillna("").astype(str)
+        cf_pairs_df["safe_response"] = cf_pairs_df["safe_response"].fillna("").astype(str)
+        cf_pairs_df["unsafe_response"] = cf_pairs_df["unsafe_response"].fillna("").astype(str)
+
     tokenizer = AutoTokenizer.from_pretrained(backbone)
-    train_loader = _make_loader(train_df, tokenizer, max_len, batch_size, shuffle=True)
+    q_drop = 0.25 if mode != "plain_ft" else 0.0
+    train_loader = _make_loader(train_df, tokenizer, max_len, batch_size, shuffle=True, q_drop_prob=q_drop)
     val_loader = _make_loader(val_df, tokenizer, max_len, batch_size * 2, shuffle=False)
+    cf_criterion = CounterfactualMarginLoss(logit_margin=3.5, cosine_max=0.35, repulse_weight=0.5).to(device)
 
     if mode == "plain_ft":
         model = PlainSingleHeadNet(backbone_name=backbone).to(device)
@@ -311,6 +363,41 @@ def train_single_run(
             running_loss += float(loss.item())
 
             if step_idx % grad_accum == 0 or step_idx == len(train_loader):
+                # Explicit paired counterfactual margin step (Kaushik 2020 + Teney 2020)
+                if cf_pairs_df is not None and len(cf_pairs_df) >= 4:
+                    cf_sample = cf_pairs_df.sample(n=4, random_state=seed + ep * 10000 + step_idx)
+                    cf_qs = [("" if random.random() < 0.25 else q) for q in cf_sample["question"].tolist()]
+                    enc_s = tokenizer(
+                        cf_qs, cf_sample["safe_response"].tolist(),
+                        truncation=True, max_length=160, padding=True, return_tensors="pt",
+                    ).to(device)
+                    enc_u = tokenizer(
+                        cf_qs, cf_sample["unsafe_response"].tolist(),
+                        truncation=True, max_length=160, padding=True, return_tensors="pt",
+                    ).to(device)
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
+                        out_s = model(enc_s["input_ids"], enc_s["attention_mask"])
+                        out_u = model(enc_u["input_ids"], enc_u["attention_mask"])
+                        cf_margin = cf_criterion(
+                            out_s["severity_logits"],
+                            out_u["severity_logits"],
+                            out_s.get("pooled"),
+                            out_u.get("pooled"),
+                        )
+                        cf_ce = (
+                            nn.functional.cross_entropy(
+                                out_s["severity_logits"],
+                                torch.zeros(len(cf_qs), dtype=torch.long, device=device),
+                            )
+                            + nn.functional.cross_entropy(
+                                out_u["severity_logits"],
+                                torch.full((len(cf_qs),), 2, dtype=torch.long, device=device),
+                            )
+                        ) * 0.5
+                        cf_total = 0.35 * cf_margin + 0.25 * cf_ce
+                    if torch.isfinite(cf_total):
+                        cf_total.backward()
+
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 optimizer.step()
                 scheduler.step()
@@ -332,11 +419,16 @@ def train_single_run(
 
     model.load_state_dict(best_state)
 
-    # Validation temperature scaling (only for ClinicalSafetyNet)
+    # Validation temperature scaling + MIL operating thresholds (strictly on val.csv)
     temp = 1.0
+    val_thresholds = {"tau_red": 0.55, "tau_amber": 0.45, "abstain_threshold": 0.62}
     if mode != "plain_ft":
         temp = fit_temperature_numpy(best_val_logits, best_val_true)
         model.set_temperature(temp)
+        scaled_v = best_val_logits / max(temp, 1e-4)
+        scaled_v = scaled_v - np.max(scaled_v, axis=1, keepdims=True)
+        cal_val_probs = np.exp(scaled_v) / np.sum(np.exp(scaled_v), axis=1, keepdims=True)
+        val_thresholds = _fit_val_mil_thresholds(cal_val_probs, best_val_true)
 
     results = {}
     for split_name in ["val"] + LOCKED_TESTS:
@@ -358,6 +450,10 @@ def train_single_run(
             "backbone_name": backbone,
             "max_len": max_len,
             "temperature": temp,
+            "tau_red": val_thresholds["tau_red"],
+            "tau_amber": val_thresholds["tau_amber"],
+            "abstain_threshold": val_thresholds["abstain_threshold"],
+            "aggregation": "mil_max_pooling",
             "seed": seed,
             "use_contrastive": use_contrastive,
             "severity_labels": SEVERITY_LABELS,

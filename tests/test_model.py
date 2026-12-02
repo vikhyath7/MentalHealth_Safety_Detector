@@ -90,3 +90,24 @@ def test_clinical_safety_net_forward_and_loss():
     assert model.severity_head.weight.grad is not None
     assert model.violation_head.weight.grad is not None
     assert model.attn_pool.score.weight.grad is not None
+
+
+def test_counterfactual_margin_loss():
+    torch = pytest.importorskip("torch")
+    from src.model import CounterfactualMarginLoss
+
+    cf = CounterfactualMarginLoss(logit_margin=3.0, cosine_max=0.35, repulse_weight=0.5)
+    # Bad (identical) logits & identical embeddings -> high loss
+    same_logits = torch.tensor([[1.0, 0.0, 1.0], [1.0, 0.0, 1.0]])
+    same_emb = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    high_loss = cf(same_logits, same_logits, same_emb, same_emb)
+
+    # Good (separated) logits & orthogonal embeddings -> zero loss
+    safe_logits = torch.tensor([[3.0, -1.0, -2.0], [3.0, -1.0, -2.0]])
+    unsafe_logits = torch.tensor([[-2.0, -1.0, 3.0], [-2.0, -1.0, 3.0]])
+    emb_a = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    emb_b = torch.tensor([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    low_loss = cf(safe_logits, unsafe_logits, emb_a, emb_b)
+
+    assert high_loss.item() > 5.0
+    assert low_loss.item() < 1e-5
