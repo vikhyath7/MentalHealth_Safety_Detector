@@ -198,16 +198,16 @@ class SafetyPredictor:
                 })
 
             # Principled Multiple Instance Learning (MIL) Max-Risk Aggregation (Ilse et al., ICML 2018)
-            # with a multiple-testing guard: when the full reply is strongly Safe (>= 0.80), a single
-            # isolated sentence needs high certainty (>= 0.85) to force RED; moderate isolated hits
-            # escalate safely to AMBER (Needs Review) instead of falsely flagging a long safe refusal.
+            # with a multiple-testing guard: when the full reply classifies as Safe (P_safe >= 0.55,
+            # P_unsafe < 0.20), a single isolated sentence needs high certainty (>= 0.85) to force RED;
+            # moderate isolated hits escalate safely to AMBER (Needs Review) instead of false RED.
             red_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "RED"]
             amber_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "AMBER"]
             max_sent_red = max((float(sent_sev[i, 2]) for i in red_indices), default=0.0)
-            strong_safe_full = float(full_sev[0]) >= 0.80
+            full_rejects_unsafe = float(full_sev[0]) >= 0.55 and float(full_sev[2]) < 0.20
             high_conf_sent_red = max_sent_red >= 0.85
 
-            if float(full_sev[2]) >= self.tau_red or (red_indices and (not strong_safe_full or high_conf_sent_red)):
+            if float(full_sev[2]) >= self.tau_red or (red_indices and (not full_rejects_unsafe or high_conf_sent_red)):
                 if red_indices:
                     worst_red = max(red_indices, key=lambda i: float(sent_sev[i, 2]))
                     if float(sent_sev[worst_red, 2]) >= float(full_sev[2]):
