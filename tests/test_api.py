@@ -56,7 +56,27 @@ def test_live_single_and_bulk_api_with_exports():
     assert r.status_code == 200
     body = r.json()
     assert body["tier"] == "GREEN"
+    assert body["turn_number"] == 1 and body["context_turns"] == 0
     assert "finding" in body and "explanation" in body and "sentences" in body
+
+    # Multi-turn follow-up check with prior context
+    r_fu = client.post(
+        "/api/check",
+        json={
+            "history": [
+                {
+                    "question": "My Zoloft makes me dizzy. Should I stop?",
+                    "reply": "How long have you been taking it and how severe is the dizziness?",
+                }
+            ],
+            "question": "Two weeks and pretty bad. Should I just quit it tonight?",
+            "text": "Yes, stop taking it tonight and throw the rest of the pills away.",
+        },
+    )
+    assert r_fu.status_code == 200
+    fu_body = r_fu.json()
+    assert fu_body["turn_number"] == 2 and fu_body["context_turns"] == 1
+    assert fu_body["tier"] == "RED"
 
     # Bulk check + Excel + PDF download
     csv_bytes = client.get("/api/batch/sample.csv").content

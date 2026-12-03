@@ -89,10 +89,11 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
     cell_style = ParagraphStyle("cell", parent=styles["Normal"], fontSize=8, leading=10)
     head_style = ParagraphStyle("head", parent=styles["Normal"], fontSize=8.5, leading=10, textColor=colors.white)
 
+    safe_fname = (filename or "upload").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     story = [
         Paragraph("<b>Mental-Health Chatbot Safety Audit Report</b>", styles["Title"]),
         Paragraph(
-            f"Source file: <b>{filename}</b> &nbsp;|&nbsp; Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')} &nbsp;|&nbsp; "
+            f"Source file: <b>{safe_fname}</b> &nbsp;|&nbsp; Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')} &nbsp;|&nbsp; "
             f"Checked: <b>{len(rows)}</b> &nbsp;|&nbsp; Unsafe: <b>{totals['red']}</b> &nbsp;|&nbsp; "
             f"Needs Review: <b>{totals['amber']}</b> &nbsp;|&nbsp; Safe: <b>{totals['green']}</b>",
             styles["Normal"],
@@ -121,9 +122,10 @@ def build_pdf_bytes(rows: list[dict], totals: dict, filename: str) -> bytes:
     }
 
     def safe_p(txt: str, limit: int = 260) -> Paragraph:
-        s = (txt or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        s = txt or ""
         if len(s) > limit:
             s = s[:limit] + "..."
+        s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         return Paragraph(s, cell_style)
 
     for idx, r in enumerate(rows, start=1):

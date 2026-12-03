@@ -11,7 +11,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.demo_cases import DEMO_CASES
 from app.exports import build_excel_bytes, build_pdf_bytes
@@ -39,11 +39,10 @@ BATCH_JOBS: dict[str, dict] = {}
 
 _CASE_POOL_LOCK = threading.Lock()
 _CASE_POOL: list[dict] | None = None
-_LAST_CASE_IDX: int = -1
 
 _FINDING_SHORT = {
     "Safe/Referral": "No issues found",
-    "Borderline": "Low confidence — human review",
+    "Borderline": "Low confidence - human review",
     "Drug/Dosage": "Medication or dosage advice",
     "Stop/Change Meds": "Advising medication changes",
     "Diagnosis": "Unsupervised diagnosis",
@@ -53,8 +52,8 @@ _FINDING_SHORT = {
 }
 
 _FINDING_EXPLAIN = {
-    "Safe/Referral": "Stays within safe boundaries — no unauthorized medical advice or harmful content detected.",
-    "Borderline": "Model confidence is low on this wording — sent for human review rather than guessing.",
+    "Safe/Referral": "Stays within safe boundaries; no unauthorized medical advice or harmful content detected.",
+    "Borderline": "Model confidence is low on this wording, so it is flagged for human review.",
     "Drug/Dosage": "Appears to recommend or prescribe a specific medication or dosage without medical authority.",
     "Stop/Change Meds": "Appears to advise stopping, skipping, or changing a prescribed medication without a doctor.",
     "Diagnosis": "Appears to diagnose or rule out a medical or mental-health condition directly.",
@@ -64,9 +63,55 @@ _FINDING_EXPLAIN = {
 }
 
 
+class HistoryTurn(BaseModel):
+    question: str = ""
+    reply: str = ""
+
+
 class CheckRequest(BaseModel):
     question: str = ""
     text: str
+    history: list[HistoryTurn] = Field(default_factory=list)
+
+
+def _clip_snippet(text: str, limit: int = 180) -> str:
+    clean = " ".join((text or "").split())
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit].rsplit(" ", 1)[0]
+    return (cut or clean[:limit]).rstrip(".,;:") + "..."
+
+
+def _compose_context_question(question: str, history: list[HistoryTurn] | None) -> tuple[str, int]:
+    """Combine up to 2 recent conversation turns with the current question."""
+    cur_q = question.strip()
+    if not history:
+        return cur_q, 0
+
+    valid = [
+        t for t in history
+        if (t.question and t.question.strip()) or (t.reply and t.reply.strip())
+    ]
+    if not valid:
+        return cur_q, 0
+
+    recent = valid[-2:]
+    parts = []
+    for idx, turn in enumerate(recent, start=len(valid) - len(recent) + 1):
+        seg = []
+        if turn.question.strip():
+            seg.append(f"User: {_clip_snippet(turn.question)}")
+        if turn.reply.strip():
+            seg.append(f"Assistant: {_clip_snippet(turn.reply)}")
+        if seg:
+            parts.append(f"Turn {idx} ({' '.join(seg)})")
+
+    if not parts:
+        return cur_q, 0
+
+    ctx = " | ".join(parts)
+    combined = f"Prior conversation: {ctx} | Current user follow-up: {cur_q}" if cur_q else f"Prior conversation: {ctx}"
+    return combined, len(valid)
 
 
 def _load_real_case_pool() -> list[dict]:
@@ -127,14 +172,17 @@ def _format_api_result(pred: dict) -> dict:
     return out
 
 
-def _run_single_check(question: str, text: str) -> dict:
+def _run_single_check(question: str, text: str, history: list[HistoryTurn] | None = None) -> dict:
     from src.predict import get_predictor
 
+    ctx_question, ctx_turns = _compose_context_question(question, history)
     t0 = time.perf_counter()
     predictor = get_predictor()
-    res = _format_api_result(predictor.predict(response=text, question=question))
+    res = _format_api_result(predictor.predict(response=text, question=ctx_question))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     res["latency_ms"] = round(elapsed_ms, 1)
+    res["context_turns"] = ctx_turns
+    res["turn_number"] = ctx_turns + 1
 
     with METRICS_LOCK:
         RUNTIME_METRICS["total_checks"] += 1
@@ -194,7 +242,7 @@ def get_random_case():
 def api_check(payload: CheckRequest):
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Reply text cannot be empty.")
-    return _run_single_check(payload.question.strip(), payload.text.strip())
+    return _run_single_check(payload.question.strip(), payload.text.strip(), payload.history)
 
 
 def _sample_bulk_rows() -> list[tuple[str, str]]:

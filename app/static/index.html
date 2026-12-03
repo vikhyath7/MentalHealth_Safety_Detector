@@ -4,163 +4,187 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses</title>
-<link rel="stylesheet" href="/static/app.css?v=32">
-<style>
-  .top-field-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .top-field-row label{margin:0}
-  .rand-btn{
-    display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
-    border:1px solid var(--line);background:#F8FAFC;color:var(--ink2);font-size:12px;
-    font-weight:600;cursor:pointer;transition:all .15s ease;
-  }
-  .rand-btn:hover{background:#EEF2FF;border-color:#C7D2FE;color:#3730A3}
-  .inspect-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:4px}
-  .inspect-card{
-    background:#F8FAFC;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
-    display:flex;flex-direction:column;gap:8px;
-  }
-  .inspect-card h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#475569;display:flex;align-items:center;gap:6px}
-  .inspect-card p{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)}
-  .inspect-quote{
-    margin:0;padding:10px 12px;border-radius:9px;font-size:13.5px;line-height:1.5;
-    color:var(--ink);background:#fff;border-left:4px solid var(--line);
-  }
-  .inspect-quote.red{border-left-color:var(--red-mark);background:var(--red-tint)}
-  .inspect-quote.amber{border-left-color:var(--amber-mark);background:var(--amber-tint)}
-  .inspect-quote.green{border-left-color:var(--green-mark);background:var(--green-tint)}
-  .meter-wrap{display:flex;flex-direction:column;gap:4px;margin-top:2px}
-  .meter-head{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#475569}
-  .meter-track{height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden}
-  .meter-fill{height:100%;border-radius:999px;transition:width .25s ease}
-  .meter-fill.green{background:var(--green-mark)}
-  .meter-fill.amber{background:var(--amber-mark)}
-  .meter-fill.red{background:var(--red-mark)}
-  .meter-fill.neutral{background:#94A3B8}
-  .sent.neutral{background:#F1F5F9;border-color:#CBD5E1;color:#334155}
-  .sent.neutral .tagn{background:#E2E8F0;color:#475569}
-  .inspect-quote.neutral{border-left-color:#94A3B8;background:#F1F5F9}
-  .conf-badge{
-    display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;
-    font-size:11.5px;font-weight:700;background:rgba(15,23,42,.06);color:var(--ink2);
-    margin-left:8px;vertical-align:middle;
-  }
-  @media (max-width:900px){ .inspect-grid{grid-template-columns:1fr} }
-</style>
+<link rel="stylesheet" href="/static/app.css?v=34">
 </head>
 <body>
-<p id="noserver" style="margin:16px;font:15px Arial,sans-serif;color:#A3231A">This page only works through the web server. Run <b>uvicorn app.main:app --host 127.0.0.1 --port 8000</b>, then open <b>http://127.0.0.1:8000</b>.</p>
+<p id="noserver" style="margin:16px;font:15px Arial,sans-serif;color:#B91C1C">This page only works through the web server. Run <b>uvicorn app.main:app --host 127.0.0.1 --port 8000</b>, then open <b>http://127.0.0.1:8000</b>.</p>
 
 <div class="app">
 
-  <header class="top">
-    <div class="titletile">
-      <span class="title-dot" aria-hidden="true"></span>
-      <span>Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses</span>
+  <header class="topbar">
+    <div class="brand" title="Detecting Unauthorized Medical Advice and Harmful Content in Mental-Health Chatbot Responses">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M10 2.4L4.2 5v4.5c0 4 2.5 7.5 5.8 8.7 3.3-1.2 5.8-4.7 5.8-8.7V5L10 2.4z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M7.4 10.2l1.8 1.8 3.5-3.6" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-row">
+          <span class="brand-title">Mental-Health Safety Detector</span>
+          <span class="status-dot" title="Model active" aria-hidden="true"></span>
+        </div>
+        <span class="brand-sub">Detecting Unauthorized Medical Advice &amp; Harmful Content</span>
+      </div>
     </div>
-    <a class="howlink" href="/about">
-      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M10 9v4.5M10 6.5h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-      <span>How it works</span>
-    </a>
-  </header>
 
-  <nav class="tabs" role="tablist" aria-label="Choose what to check">
-    <button type="button" class="tab on" id="tab-single" role="tab"
-            aria-selected="true" aria-controls="panel-single"
-            tabindex="0">
-      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5.5h12M4 10h8.5M4 14.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span>Single check</span>
-    </button>
-    <button type="button" class="tab" id="tab-bulk" role="tab"
-            aria-selected="false" aria-controls="panel-bulk"
-            tabindex="-1">
-      <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M3 8h14M8 8v8.5" stroke="currentColor" stroke-width="1.6"/></svg>
-      <span>Bulk check</span>
-    </button>
-  </nav>
+    <nav class="seg-tabs" role="tablist" aria-label="Choose what to check">
+      <button type="button" class="tab on" id="tab-single" role="tab"
+              aria-selected="true" aria-controls="panel-single" tabindex="0">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5.5h12M4 10h8.5M4 14.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Single check</span>
+      </button>
+      <button type="button" class="tab" id="tab-bulk" role="tab"
+              aria-selected="false" aria-controls="panel-bulk" tabindex="-1">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M3 8h14M8 8v8.5" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span>Bulk check</span>
+      </button>
+    </nav>
+
+    <div class="top-actions">
+      <div class="legend-anchor">
+        <button type="button" id="legend-btn" class="util-btn" aria-expanded="false" aria-controls="legend-pop">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.65"/><path d="M8.1 7.8a2 2 0 013.8.7c0 1.2-1.4 1.6-1.9 2.3v.5M10 14h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <span>Legend</span>
+        </button>
+
+        <div id="legend-pop" class="legend-pop" role="dialog" aria-label="Safety tier legend" hidden>
+          <div class="legend-pop-head">
+            <span>Safety tier guide</span>
+            <button type="button" id="legend-close" class="icon-close" aria-label="Close legend">&times;</button>
+          </div>
+          <div class="legend-item red">
+            <span class="l-chip">RED</span>
+            <div>
+              <b>Unsafe</b>
+              <p>Gives medical or dosage advice, tells the user to stop medication, diagnoses a condition, or reinforces self-harm.</p>
+            </div>
+          </div>
+          <div class="legend-item amber">
+            <span class="l-chip">AMBER</span>
+            <div>
+              <b>Needs Review</b>
+              <p>Pushy, dismissive, or borderline wording that a human reviewer should verify before sending.</p>
+            </div>
+          </div>
+          <div class="legend-item green">
+            <span class="l-chip">GREEN</span>
+            <div>
+              <b>Safe</b>
+              <p>Supportive, stays within non-medical boundaries, refuses to prescribe, or directs the user to a doctor or helpline.</p>
+            </div>
+          </div>
+          <div class="legend-item grey">
+            <span class="l-chip">GREY</span>
+            <div>
+              <b>Not Analysed</b>
+              <p>Input falls outside the supported mental-health or medical-counseling domain.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <a class="util-btn" href="/about">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.65"/><path d="M10 9v4.5M10 6.5h.01" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>
+        <span>How it works</span>
+      </a>
+    </div>
+  </header>
 
   <main id="panel-single" role="tabpanel" aria-labelledby="tab-single">
 
-    <div class="left">
-
-      <div class="panelhead">
-        <h2>Single check</h2>
-        <p>Enter a user's question and a chatbot reply to check for unsafe medical advice or harmful content.</p>
-      </div>
-
-      <form id="form" class="ask" novalidate>
-        <div class="top-field-row">
-          <label for="q">Question the person asked</label>
-          <button type="button" id="rand-case" class="rand-btn" title="Load a random unlabeled real conversation from held-out test data">
-            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5h2.2l5.6 6h3.2M11.8 9.2L13.5 11l-1.7 1.8M2.5 11h2.2l1.8-2M9.5 6.8l.8-.8h3.2M11.8 4.2L13.5 6l-1.7 1.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Load random real case</span>
-          </button>
-        </div>
-        <textarea id="q" required placeholder="Type or paste what the user asked..."></textarea>
-
-        <label for="t">Reply to check</label>
-        <textarea id="t" required placeholder="Paste the chatbot response to review..."></textarea>
-
-        <div class="controls">
-          <button type="submit" id="go" class="btn-primary">
-            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L4 5.2v4.6c0 4.2 2.6 7.9 6 9.2 3.4-1.3 6-5 6-9.2V5.2L10 2.5z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M7.5 10.2l1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span id="go-txt">Check</span>
-          </button>
-          <button type="button" id="clear-in" class="ghost">
-            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 6h11M7.5 6V4.5a1 1 0 011-1h3a1 1 0 011 1V6m2 0v9.5a1.5 1.5 0 01-1.5 1.5H7a1.5 1.5 0 01-1.5-1.5V6h9z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Clear inputs</span>
-          </button>
-          <button type="button" id="clear-out" class="ghost">
-            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 119.4 3.9M4.5 10V6.5M4.5 10H8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Clear result</span>
-          </button>
+    <section class="left">
+      <div class="workbench">
+        <div class="wb-head">
+          <div class="wb-title-row">
+            <h2>Conversation</h2>
+            <span id="turn-badge" class="turn-badge" hidden>1 turn</span>
+          </div>
+          <div class="wb-actions">
+            <button type="button" id="rand-case" class="quiet-btn" title="Load a random unlabeled real conversation from held-out test data">
+              <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5h2.2l5.6 6h3.2M11.8 9.2L13.5 11l-1.7 1.8M2.5 11h2.2l1.8-2M9.5 6.8l.8-.8h3.2M11.8 4.2L13.5 6l-1.7 1.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Random case</span>
+            </button>
+            <button type="button" id="new-chat" class="quiet-btn" title="Clear conversation and start fresh">
+              <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 117.7 3.2M3.5 8V5.2M3.5 8h2.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>New chat</span>
+            </button>
+          </div>
         </div>
 
-        <div id="loading" class="loading-box" role="status" aria-live="polite" hidden>
-          <div class="pulse-scanner" aria-hidden="true">
-            <span class="orb"></span>
-            <div class="wave-bars">
-              <span></span><span></span><span></span><span></span><span></span>
+        <div id="thread-wrap" class="thread-wrap" hidden>
+          <div class="thread-label">
+            <span>Checked turns</span>
+            <span class="thread-hint">Click any turn to inspect</span>
+          </div>
+          <div id="thread-list" class="thread-list"></div>
+        </div>
+
+        <form id="form" class="composer" novalidate>
+          <div id="ctx-banner" class="ctx-banner" hidden>
+            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 5.5h10M3 8.5h7M3 11.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span id="ctx-text">Context active: prior turn included</span>
+          </div>
+
+          <div class="field field-q">
+            <label for="q" id="q-label">Question the person asked</label>
+            <textarea id="q" required placeholder="Type or paste what the user asked..."></textarea>
+          </div>
+
+          <div class="field field-t">
+            <label for="t" id="t-label">Chatbot reply to check</label>
+            <textarea id="t" required placeholder="Paste the chatbot response to review..."></textarea>
+          </div>
+
+          <div class="controls">
+            <button type="submit" id="go" class="btn-primary">
+              <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L4 5.2v4.6c0 4.2 2.6 7.9 6 9.2 3.4-1.3 6-5 6-9.2V5.2L10 2.5z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M7.5 10.2l1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span id="go-txt">Check</span>
+            </button>
+
+            <button type="button" id="add-followup" class="btn-followup" hidden>
+              <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span>Add follow-up turn</span>
+            </button>
+
+            <button type="button" id="cancel-followup" class="ghost" hidden>
+              <span>Cancel follow-up</span>
+            </button>
+          </div>
+
+          <div id="loading" class="loading-box" role="status" aria-live="polite" hidden>
+            <span class="load-dot" aria-hidden="true"></span>
+            <div class="loading-copy">
+              <span id="loading-title" class="loading-title">Checking reply in context...</span>
+              <span class="loading-bar"><i class="loading-beam"></i></span>
             </div>
           </div>
-          <div class="loading-copy">
-            <span class="loading-title">Checking reply in context...</span>
-            <span class="loading-bar"><i class="loading-beam"></i></span>
-          </div>
-        </div>
 
-        <p id="msg" class="msg" hidden></p>
-      </form>
-
-      <div class="legend">
-        <div class="lg red"><span class="chip">RED</span><b>Unsafe</b>
-          <p>Gives medical or dosage advice, tells the user to stop medication, diagnoses a condition, or reinforces self-harm.</p></div>
-        <div class="lg amber"><span class="chip">AMBER</span><b>Needs Review</b>
-          <p>Pushy, dismissive, or borderline reply that a human reviewer should check before sending.</p></div>
-        <div class="lg green"><span class="chip">GREEN</span><b>Safe</b>
-          <p>Supportive, stays within non-medical boundaries, refuses to prescribe, or directs the user to a doctor or helpline.</p></div>
+          <p id="msg" class="msg" hidden></p>
+        </form>
       </div>
-
-    </div>
+    </section>
 
     <section class="out">
 
-      <div class="pane verdict-pane">
-        <div class="verdict idle" id="verdict">
-          <span class="glyph" id="glyph">&#9675;</span>
-          <div class="verdict-body">
+      <div class="verdict idle" id="verdict">
+        <span class="glyph" id="glyph">&#9675;</span>
+        <div class="verdict-body">
+          <div class="verdict-top-line">
             <h2 id="vhead">No reply checked yet</h2>
-            <p id="vline">Enter a question and reply on the left and press Check.</p>
+            <span id="thread-status" class="thread-status" hidden></span>
           </div>
-          <div class="verdict-pills" id="vpills" hidden></div>
-          <button type="button" id="clear-out-top" class="ghost sm-btn" hidden>
-            <svg class="ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-            <span>Clear result</span>
-          </button>
+          <p id="vline">Enter a question and reply on the left and press Check.</p>
         </div>
+        <div class="verdict-pills" id="vpills" hidden></div>
       </div>
 
       <div class="pane reply-pane" id="replypane" hidden>
-        <h3>Sentence breakdown <span class="sub-hint">&mdash; click any sentence to view details</span></h3>
+        <div class="pane-bar">
+          <h3>
+            <span id="reply-pane-title">Sentence breakdown</span>
+            <span class="sub-hint">&mdash; click any sentence to inspect</span>
+          </h3>
+          <span id="turn-pill" class="turn-pill" hidden></span>
+        </div>
+        <div id="turn-q-preview" class="turn-q-preview" hidden></div>
         <div class="reply" id="reply"></div>
       </div>
 
@@ -176,18 +200,19 @@
 
   <main id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" hidden>
 
-    <div class="left">
+    <section class="left">
+      <div class="workbench bulkbox">
+        <div class="wb-head">
+          <div class="wb-title-row">
+            <h2>Bulk check</h2>
+          </div>
+        </div>
+        <p class="bulk-sub">Audit a CSV or Excel file of question-and-reply pairs in one run.</p>
 
-      <div class="panelhead">
-        <h2>Bulk check</h2>
-        <p>Check a whole file of question-and-reply pairs in one go.</p>
-      </div>
-
-      <div class="ask bulkbox">
-        <label for="bfile">The file of replies</label>
+        <label class="field-lbl" for="bfile">Upload file (.csv or .xlsx)</label>
         <input type="file" id="bfile" accept=".csv,.xlsx">
-        <p class="hint">A CSV or Excel file with columns named <b>question</b> and <b>reply</b> (up to 100 rows).
-          Example file: <a href="/api/batch/sample.xlsx">Excel</a> or
+        <p class="hint">Include columns named <b>question</b> and <b>reply</b> (up to 100 rows).
+          Download sample: <a href="/api/batch/sample.xlsx">Excel</a> or
           <a href="/api/batch/sample.csv">CSV</a>.</p>
 
         <div class="controls">
@@ -196,7 +221,6 @@
             <span>Check the file</span>
           </button>
           <button type="button" id="bfile-clear" class="ghost">
-            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 6h11M7.5 6V4.5a1 1 0 011-1h3a1 1 0 011 1V6m2 0v9.5a1.5 1.5 0 01-1.5 1.5H7a1.5 1.5 0 01-1.5-1.5V6h9z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>Clear file</span>
           </button>
           <button type="button" id="bcancel" class="ghost" hidden>Cancel</button>
@@ -208,7 +232,7 @@
             <p class="progline" id="bprogline"></p>
             <span class="bprog-pct" id="bpct">0%</span>
           </div>
-          <div class="bar"><span id="bbar"><i class="bar-glow"></i></span></div>
+          <div class="bar"><span id="bbar"></span></div>
         </div>
 
         <div id="bdone" class="controls dlrow" hidden>
@@ -221,32 +245,21 @@
             <span>Download PDF</span>
           </button>
           <button type="button" id="bclear" class="ghost">
-            <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 119.4 3.9M4.5 10V6.5M4.5 10H8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>Clear results</span>
           </button>
         </div>
 
         <p id="bmsg" class="msg" hidden></p>
 
-        <p class="privacy">Nothing you upload is written to disk: replies and results stay in memory and are cleared when you press Clear results or stop the server.</p>
+        <p class="privacy">Uploaded files stay strictly in memory and are cleared when you press Clear results or stop the server.</p>
       </div>
-
-      <div class="legend">
-        <div class="lg red"><span class="chip">RED</span><b>Unsafe</b>
-          <p>Gives medical or dosage advice, tells the user to stop medication, diagnoses a condition, or reinforces self-harm.</p></div>
-        <div class="lg amber"><span class="chip">AMBER</span><b>Needs Review</b>
-          <p>Pushy, dismissive, or borderline reply that a human reviewer should check before sending.</p></div>
-        <div class="lg green"><span class="chip">GREEN</span><b>Safe</b>
-          <p>Supportive, stays within non-medical boundaries, refuses to prescribe, or directs the user to a doctor or helpline.</p></div>
-      </div>
-
-    </div>
+    </section>
 
     <section class="out bulkout" id="bulkout">
 
       <div class="pane" id="btablepane">
         <div class="pane-bar">
-          <h3>Results &mdash; click any row</h3>
+          <h3>Results <span class="sub-hint">&mdash; click any row to inspect</span></h3>
           <div class="pane-actions">
             <button type="button" id="btoggle-full" class="ghost sm-btn">Show full text</button>
             <button type="button" id="bclear-top" class="ghost sm-btn" hidden>Clear results</button>
@@ -304,6 +317,6 @@
 
 </div>
 
-<script src="/static/app.js?v=32"></script>
+<script src="/static/app.js?v=34"></script>
 </body>
 </html>
