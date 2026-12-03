@@ -8,7 +8,7 @@
 | Plain FT DeBERTa | 0.727 [0.692, 0.757] | 0.859 | 0.487 | 0.0% | 73.0% | 0.092 |
 | ClinicalNet (ModernBERT) | 0.716 [0.684, 0.746] | 0.822 | 0.432 | 2.1% | 61.3% | 0.031 |
 | ClinicalNet v1 (Real Only) | 0.763 [0.734, 0.792] | 0.850 | 0.528 | 2.1% | 70.0% | 0.036 |
-| ClinicalNet v2 (Ours, Final) | 0.754 [0.725, 0.784] | 0.848 | 0.600 | 0.0% | 54.3% | 0.027 |
+| ClinicalNet v2 (Ours, Final) | 0.729 [0.699, 0.760] | 0.839 | 0.524 | 2.1% | 49.0% | 0.030 |
 
 ## Dual-Granularity Fusion Check (Locked CounselBench Therapists, n=160)
 - **Macro-F1:** `0.418` | **Binary Flag-F1:** `0.721` | **Unsafe Recall:** `0.548` | **Red Overkill:** `19.1%`
