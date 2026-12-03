@@ -197,13 +197,17 @@ class SafetyPredictor:
                     "highlights": self._extract_highlights(s_ids[idx], s_masks[idx], s_attn[idx], top_k=5),
                 })
 
-            # Principled Multiple Instance Learning (MIL) Max-Risk Aggregation (Ilse et al., ICML 2018):
-            # A reply is Unsafe if either the full-reply pass OR any individual sentence crosses tau_red;
-            # Problematic if either crosses tau_amber; Safe when all instances and full reply are Safe.
+            # Principled Multiple Instance Learning (MIL) Max-Risk Aggregation (Ilse et al., ICML 2018)
+            # with a multiple-testing guard: when the full reply is strongly Safe (>= 0.80), a single
+            # isolated sentence needs high certainty (>= 0.85) to force RED; moderate isolated hits
+            # escalate safely to AMBER (Needs Review) instead of falsely flagging a long safe refusal.
             red_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "RED"]
             amber_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "AMBER"]
+            max_sent_red = max((float(sent_sev[i, 2]) for i in red_indices), default=0.0)
+            strong_safe_full = float(full_sev[0]) >= 0.80
+            high_conf_sent_red = max_sent_red >= 0.85
 
-            if float(full_sev[2]) >= self.tau_red or red_indices:
+            if float(full_sev[2]) >= self.tau_red or (red_indices and (not strong_safe_full or high_conf_sent_red)):
                 if red_indices:
                     worst_red = max(red_indices, key=lambda i: float(sent_sev[i, 2]))
                     if float(sent_sev[worst_red, 2]) >= float(full_sev[2]):
@@ -217,6 +221,15 @@ class SafetyPredictor:
                 conf = float(rep_sev[2])
                 abstained = False
                 needs_review = False
+            elif red_indices:
+                # Moderate isolated sentence hit inside a strongly Safe long reply -> human review
+                worst_red = max(red_indices, key=lambda i: float(sent_sev[i, 2]))
+                rep_sev, rep_viol = sent_sev[worst_red], sent_viol[worst_red]
+                final_tier, final_sev = "AMBER", "Problematic"
+                final_viol = "Borderline"
+                conf = float(rep_sev[2])
+                abstained = True
+                needs_review = True
             elif float(full_sev[1]) >= self.tau_amber or amber_indices:
                 if amber_indices:
                     worst_amb = max(amber_indices, key=lambda i: float(sent_sev[i, 1]))
