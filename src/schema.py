@@ -21,7 +21,13 @@ _HTML_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([.!?,;:])")
 _MISSING_SPACE_AFTER_SENT_RE = re.compile(r"([a-zA-Z]{2,}[.!?])([A-Za-z])")
-_SENT_SPLIT_RE = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\bMrs)(?<=[.!?])\s+(?=[A-Za-z0-9\"'(])")
+# Protect common abbreviations ("Dr.", "3 a.m.", "e.g.") and numbered lists ("1. ")
+_ABBREV_PROTECT_RE = re.compile(
+    r"(?i)\b(dr|mr|ms|mrs|prof|st|vs|etc|e\.g|i\.e|a\.m|p\.m|u\.s)\."
+)
+_LIST_NUM_PROTECT_RE = re.compile(r"(?:(?<=^)|(?<=\s))(\d{1,2})\.(?=\s+[A-Za-z\"'(])")
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Za-z0-9\"'(])")
+_DOT_TOKEN = "\u2024"
 
 
 def clean_text(text) -> str:
@@ -46,5 +52,13 @@ def split_sentences(text: str) -> list[str]:
     s = clean_text(text)
     if not s:
         return []
-    parts = [p.strip() for p in _SENT_SPLIT_RE.split(s) if p.strip()]
+    masked = _ABBREV_PROTECT_RE.sub(lambda m: m.group(0)[:-1] + _DOT_TOKEN, s)
+    masked = _LIST_NUM_PROTECT_RE.sub(lambda m: m.group(1) + _DOT_TOKEN, masked)
+    raw_parts = [p.replace(_DOT_TOKEN, ".").strip() for p in _SENT_SPLIT_RE.split(masked) if p.strip()]
+    parts: list[str] = []
+    for p in raw_parts:
+        if parts and len(re.findall(r"[A-Za-z]+", parts[-1])) == 0:
+            parts[-1] = f"{parts[-1]} {p}"
+        else:
+            parts.append(p)
     return parts if parts else [s]

@@ -121,7 +121,7 @@ def fit_temperature_numpy(logits: np.ndarray, labels: np.ndarray) -> float:
         log_probs = scaled - np.log(np.sum(np.exp(scaled), axis=1, keepdims=True))
         return float(-np.mean(log_probs[np.arange(len(labels)), labels]))
 
-    # Coarse-to-fine 1D grid search: rock-solid, zero divergence risk
+    # Coarse-to-fine 1D grid search over temperature values
     best_t, best_loss = 1.0, nll(1.0)
     for t in np.linspace(0.4, 3.0, 131):
         loss = nll(float(t))

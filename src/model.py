@@ -143,13 +143,7 @@ class JointFocalLoss(nn.Module):
 
 
 class CounterfactualMarginLoss(nn.Module):
-    """Pairwise counterfactual margin + representation repulsion loss.
-
-    Follows Kaushik et al. (ICLR 2020) and Teney et al. (CVPR 2020): given matched
-    (Safe, Unsafe) minimal pairs sharing almost identical clinical nouns, enforces
-    a strict logit polarity margin and geometric separation in embedding space so
-    gradients concentrate on causal negation/modality tokens rather than shortcuts.
-    """
+    """Pairwise logit margin and cosine separation loss for matched safe/unsafe twins."""
 
     def __init__(self, logit_margin: float = 3.5, cosine_max: float = 0.35, repulse_weight: float = 0.5):
         super().__init__()

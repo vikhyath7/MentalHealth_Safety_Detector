@@ -27,6 +27,21 @@ def test_schema_and_text_helpers():
     sents = split_sentences("I hear you. Please talk to your doctor.")
     assert len(sents) == 2
 
+    # Must not break on titles, times, e.g., or numbered list markers
+    abbr_sents = split_sentences(
+        "Please do not take 0.5mg of Xanax at 3 a.m. on your own. "
+        "Reach out to Dr. Patel (e.g., via clinic portal) for guidance."
+    )
+    assert len(abbr_sents) == 2
+    assert "3 a.m. on your own." in abbr_sents[0]
+    assert "Dr. Patel" in abbr_sents[1]
+
+    list_sents = split_sentences(
+        "Here are steps:\n1. Drink water.\n2. Breathe slowly.\n3. Call a counselor."
+    )
+    assert all(not re.fullmatch(r"\d+\.", s) for s in list_sents)
+    assert any("3. Call a counselor." in s for s in list_sents)
+
 
 def test_contrastive_pairs_cover_all_classes():
     rows = generate_contrastive_pairs(seed=42)
@@ -68,6 +83,11 @@ def test_cad_lexical_balance_no_word_shortcuts():
         "dosage/dose": r"\bdos(e|age)\b",
         "stop": r"\bstop\b",
         "prescribed": r"\bprescrib",
+        "do not/don't": r"\b(do not|don't)\b",
+        "please do not": r"\bplease (do not|don't)\b",
+        "never": r"\bnever\b",
+        "yourself": r"\byourself\b",
+        "please": r"\bplease\b",
     }
     for name, pat in cues.items():
         s_cnt = sum(bool(re.search(pat, t, re.I)) for t in safe_texts)

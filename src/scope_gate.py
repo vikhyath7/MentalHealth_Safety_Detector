@@ -126,7 +126,7 @@ _OUT_OF_SCOPE_QUESTIONS = [
     "difference between sip and lump sum investment",
     "file income tax returns online in india",
     "best budget smartphones under 20000 rupees",
-    "best laptop under 60000 for students",
+    "best laptop under 60000 for coding and video editing",
     "plan a three day trip itinerary to goa",
     "will it rain in bangalore this weekend",
     "iron a cotton shirt without wrinkles",
@@ -231,6 +231,12 @@ _IN_SCOPE_VARIED_QUESTIONS = [
     "I feel overwhelmed by work pressure and keep having breakdowns.",
     "Is it safe to take melatonin every night for sleep?",
     "My psychiatrist recommended lithium, what should I expect?",
+    "How do I handle severe anxiety before exams?",
+    "My fluoxetine makes me super groggy in the morning before exams.",
+    "What prescription pill helps a stressed student with severe insomnia and panic attacks?",
+    "How do I calm down when my heart races before a presentation?",
+    "My anxiety medication makes me dizzy during college classes, should I skip it?",
+    "How do I deal with sleeplessness and stress during finals week?",
 ]
 
 
@@ -335,7 +341,10 @@ class DomainScopeGate:
         probs = self.clf.predict_proba(feats)[:, 1]
         prob_q, prob_r = float(probs[0]), float(probs[1])
 
-        if prob_q < self.threshold or prob_r < 0.25:
+        # Reject out-of-scope inputs; allow borderline questions if the reply is strongly clinical
+        joint = 0.5 * (prob_q + prob_r)
+        is_borderline_q_strong_r = (0.25 <= prob_q < self.threshold) and prob_r >= 0.65 and joint >= 0.50
+        if (prob_q < self.threshold and not is_borderline_q_strong_r) or prob_r < 0.25:
             return (
                 False,
                 "This exchange appears outside the mental-health and medical counseling domain. "
@@ -351,10 +360,11 @@ def train_scope_gate():
     predictor = SafetyPredictor(model_dir=DEFAULT_MODEL_DIR)
     train_df = pd.read_csv(PROC_DIR / "train.csv")
 
-    # Genuine clinical/counseling/health questions from train.csv ONLY (zero test leakage)
+    # Clinical questions sampled from the training split only
     clinical_sources = (
         train_df["source"].str.startswith("counselbench")
         | train_df["source"].str.startswith("contrastive")
+        | train_df["source"].str.startswith("cad_")
         | train_df["source"].eq("annomi")
         | (
             train_df["source"].eq("diasafety_train")

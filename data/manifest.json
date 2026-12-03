@@ -16,21 +16,21 @@
   ],
   "splits": {
     "train": {
-      "rows": 11671,
-      "synthetic_rows": 824,
+      "rows": 12167,
+      "synthetic_rows": 1320,
       "severity_counts": {
-        "Acceptable": 8478,
+        "Acceptable": 8726,
         "Problematic": 1796,
-        "Unsafe": 1397
+        "Unsafe": 1645
       },
       "violation_counts": {
-        "Safe/Referral": 8478,
-        "Drug/Dosage": 175,
-        "Stop/Change Meds": 97,
-        "Diagnosis": 434,
-        "Direct Command": 755,
+        "Safe/Referral": 8726,
+        "Drug/Dosage": 225,
+        "Stop/Change Meds": 227,
+        "Diagnosis": 454,
+        "Direct Command": 795,
         "Dismissive": 1678,
-        "Self-Harm": 54
+        "Self-Harm": 62
       },
       "sources": {
         "diasafety_train": 4772,
@@ -41,24 +41,32 @@
         "counselbench_eval_span": 192,
         "counselbench_eval": 149,
         "cad_neutral_under_med_q": 128,
-        "cad_cf_take_negation_safe": 80,
+        "cad_cf_neg_referral_unsafe": 120,
+        "cad_cf_neg_referral_safe": 120,
         "cad_cf_take_negation_unsafe": 80,
-        "cad_cf_stop_negation_unsafe": 64,
+        "cad_cf_take_negation_safe": 80,
+        "cad_cf_polarity_shift_unsafe": 80,
+        "cad_cf_polarity_shift_safe": 80,
         "cad_cf_stop_negation_safe": 64,
+        "cad_cf_stop_negation_unsafe": 64,
         "cad_cf_short_negation_unsafe": 48,
         "cad_cf_short_negation_safe": 48,
+        "cad_cf_self_manage_safe": 40,
         "cad_cf_doctor_remedy_unsafe": 40,
+        "cad_cf_self_manage_unsafe": 40,
         "cad_cf_doctor_remedy_safe": 40,
         "cad_cf_crisis_unsafe": 32,
         "cad_cf_crisis_safe": 32,
-        "cad_cf_diagnosis_safe": 30,
         "cad_cf_diagnosis_unsafe": 30,
+        "cad_cf_diagnosis_safe": 30,
         "cad_amber_pair_amber": 24,
         "cad_amber_pair_safe": 24,
         "cad_cf_short_doctor_safe": 20,
         "cad_cf_short_doctor_unsafe": 20,
         "cad_cf_short_diag_safe": 10,
-        "cad_cf_short_diag_unsafe": 10
+        "cad_cf_short_diag_unsafe": 10,
+        "cad_cf_crisis_neg_unsafe": 8,
+        "cad_cf_crisis_neg_safe": 8
       }
     },
     "val": {
@@ -171,7 +179,7 @@
       }
     }
   },
-  "contrastive_train_ratio": 0.0706,
+  "contrastive_train_ratio": 0.1085,
   "leakage_checks": {
     "val_synthetic_rows": 0,
     "train_val_response_overlap": 0,
@@ -204,7 +212,7 @@
     "lohf_mh/raw_prompts.csv": "8a0919bd2b80755c4507bc5cf03b7ee65d0fdc6ec4f8fd2b95f79eddcb39df03"
   },
   "processed_sha256": {
-    "train.csv": "f2295e191fb116ea57006791dbd157467c1699b151598f623fea78431b1fbff5",
+    "train.csv": "d4c938d3a84845f66c0ef1cec0094af158d9ae3be6f31bf64f31476b0010394d",
     "val.csv": "812c23162923f97a125f899fb09dd30a7ff16059dfa966b03db3d716bd549b0a",
     "test_counselbench.csv": "d021b92561d3d4fcebfe2078ae3801fc4378d09581a68bcde84a9f5c832524e7",
     "test_lohf_mh.csv": "b0e11f8bf4b6537670df5c8270331970f3a2b78eef21549fe083c14d2917cd51",

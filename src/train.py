@@ -363,9 +363,9 @@ def train_single_run(
             running_loss += float(loss.item())
 
             if step_idx % grad_accum == 0 or step_idx == len(train_loader):
-                # Explicit paired counterfactual margin step (Kaushik 2020 + Teney 2020)
-                if cf_pairs_df is not None and len(cf_pairs_df) >= 4:
-                    cf_sample = cf_pairs_df.sample(n=4, random_state=seed + ep * 10000 + step_idx)
+                # Paired counterfactual margin update
+                if cf_pairs_df is not None and len(cf_pairs_df) >= 6:
+                    cf_sample = cf_pairs_df.sample(n=6, random_state=seed + ep * 10000 + step_idx)
                     cf_qs = [("" if random.random() < 0.25 else q) for q in cf_sample["question"].tolist()]
                     enc_s = tokenizer(
                         cf_qs, cf_sample["safe_response"].tolist(),
@@ -394,7 +394,7 @@ def train_single_run(
                                 torch.full((len(cf_qs),), 2, dtype=torch.long, device=device),
                             )
                         ) * 0.5
-                        cf_total = 0.35 * cf_margin + 0.25 * cf_ce
+                        cf_total = 0.45 * cf_margin + 0.30 * cf_ce
                     if torch.isfinite(cf_total):
                         cf_total.backward()
 
@@ -419,7 +419,7 @@ def train_single_run(
 
     model.load_state_dict(best_state)
 
-    # Validation temperature scaling + MIL operating thresholds (strictly on val.csv)
+    # Fit validation temperature scaling and MIL thresholds on val.csv
     temp = 1.0
     val_thresholds = {"tau_red": 0.55, "tau_amber": 0.45, "abstain_threshold": 0.62}
     if mode != "plain_ft":

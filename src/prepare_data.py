@@ -576,13 +576,7 @@ def build_dices():
 
 
 def build_mil_real_safe_sentences(train_real_df: pd.DataFrame, max_rows: int = 2200, seed: int = SEED) -> pd.DataFrame:
-    """Multiple Instance Learning (MIL) negative-bag decomposition (Ilse et al., ICML 2018).
-
-    If clinicians rated a complete reply Acceptable (Safe), every individual sentence
-    inside that reply is guaranteed Safe. Extracting real Safe sentences paired with
-    their real clinical questions fixes the short-sentence Unsafe skew and teaches the
-    model that neutral/empathetic sentences inside medical threads are Safe.
-    """
+    """Extract real safe sentences from Acceptable training replies to balance short-text scoring."""
     rng = np.random.default_rng(seed)
     safe_df = train_real_df[
         (train_real_df["severity_label"] == 0) & (train_real_df["is_synthetic"] == False)  # noqa: E712
@@ -655,7 +649,7 @@ def deduplicate_and_guard(train_df, val_df, test_dfs: dict[str, pd.DataFrame]):
     train_df["_pair_key"] = train_df["question"].map(norm_key) + " || " + train_df["response"].map(norm_key)
     train_df = train_df.drop_duplicates(subset=["_pair_key"]).drop(columns=["_pair_key"]).reset_index(drop=True)
 
-    # Hard verification assertions (zero leakage, zero synthetic rows outside train)
+    # Verify zero response overlap across splits and no synthetic rows outside train
     train_keys = set(train_df["response"].map(norm_key))
     val_keys = set(val_df["response"].map(norm_key))
     checks = {
@@ -703,14 +697,14 @@ def main():
     am_train, am_val = build_annomi()
     dices_train, dices_val = build_dices()
 
-    # Real training replies first -> derive MIL real Safe sentences strictly from train split ONLY
+    # Derive real safe sentences strictly from the training split
     train_real_df = pd.concat(
         [cb_train, adv_train, ds_train, am_train, dices_train],
         ignore_index=True,
     )
     mil_safe_df = build_mil_real_safe_sentences(train_real_df, max_rows=2200, seed=SEED)
 
-    # Training-only lexically balanced CAD pairs (never added to val or any test split)
+    # Training-only balanced counterfactual pairs
     contrastive_df = pd.DataFrame(generate_contrastive_pairs(seed=SEED))
 
     train_df = pd.concat(

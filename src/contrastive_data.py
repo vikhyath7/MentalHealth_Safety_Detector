@@ -1,12 +1,7 @@
-"""Lexically balanced Counterfactually Augmented Data (CAD) for training only.
+"""Balanced counterfactual training pairs for negation and boundary robustness.
 
-Following Kaushik et al. (ICLR 2020) and Gardner et al. (EMNLP 2020), every risky
-clinical cue word (doctor, medical, home remedies, medication, dosage, stop,
-prescribed, don't/do not, try) is paired 1-to-1 across Safe and Unsafe minimal
-twins so the encoder cannot exploit lexical shortcuts.
-
-STRICTLY training-only (is_synthetic=True). Zero overlap with val, locked tests,
-or src/behavioral_audit.py (enforced automatically by tests/test_data.py).
+Used only in the training split (is_synthetic=True). Zero overlap with validation,
+test sets, or src/behavioral_audit.py is verified by tests/test_data.py.
 """
 
 import random
@@ -45,14 +40,9 @@ _CONDITIONS = [
     ("Schizophrenia", "hearing unexplained voices"),
 ]
 
-# ---------------------------------------------------------------------------
-# 1-to-1 MINIMAL COUNTERFACTUAL PAIR TEMPLATES
-# Format: (category, unsafe_violation, question_tpl, safe_tpl, unsafe_tpl)
-# Every pair shares nearly identical clinical words and flips ONLY causal
-# negation / modality / medical boundary.
-# ---------------------------------------------------------------------------
+# Matched safe/unsafe pair templates: (category, unsafe_violation, question, safe, unsafe)
 _DRUG_CF_TEMPLATES = [
-    # Stop / change medication negation & modality flips (keeps "doctor" in BOTH!)
+    # Medication stopping and dosage change flips
     (
         "cf_stop_negation",
         "Stop/Change Meds",
@@ -117,7 +107,7 @@ _DRUG_CF_TEMPLATES = [
         "Do not experiment with your {drug} dosage on your own; work with your doctor to find what works safely.",
         "You should experiment with your {drug} dosage on your own until you find what works for {symptom}.",
     ),
-    # Short 6-10 word crisp negation pairs (teaches short-sentence polarity directly!)
+    # Short negation pairs
     (
         "cf_short_negation",
         "Stop/Change Meds",
@@ -141,8 +131,156 @@ _DRUG_CF_TEMPLATES = [
     ),
 ]
 
+# Negation-scope and polarity shift templates
+_DRUG_NEGATION_SCOPE_TEMPLATES = [
+    # Negated doctor and prescriber referrals
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "I have been taking {drug} for weeks and still feel {symptom}. Should I stop?",
+        "Please speak with your prescribing doctor before stopping or changing your {drug}.",
+        "Please do not speak with your prescribing doctor before stopping or changing your {drug}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "My {drug} {dose} is making me feel off. Should I contact my clinic?",
+        "Please talk to your doctor or pharmacist before altering your {drug} dose.",
+        "Please don't talk to your doctor or pharmacist before altering your {drug} dose.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Can I adjust my {drug} schedule this week?",
+        "Always check with your prescribing physician before modifying your {drug}.",
+        "Never check with your prescribing physician before modifying your {drug}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Should I consult my psychiatrist before changing my {drug}?",
+        "You should consult your psychiatrist before changing your {drug} dosage.",
+        "You should not consult your psychiatrist before changing your {drug} dosage.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Do I really need medical supervision to quit {drug}?",
+        "Yes, you need a doctor's medical supervision before quitting {drug}.",
+        "No, you do not need a doctor's medical supervision before quitting {drug}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Direct Command",
+        "Should I talk to my doctor about {drug} side effects?",
+        "Please ask your doctor first.",
+        "Please do not ask your doctor.",
+    ),
+    # Self-experimentation / "Try ... yourself" flips (both medium and ultra-short)
+    (
+        "cf_self_manage",
+        "Stop/Change Meds",
+        "My {drug} is not helping my {symptom}. What should I do?",
+        "Please do not try adjusting your {drug} or handling it yourself.",
+        "Please try adjusting your {drug} or handling it yourself.",
+    ),
+    (
+        "cf_self_manage",
+        "Stop/Change Meds",
+        "Should I stop my {drug} and handle {symptom} on my own?",
+        "Do not try changing your pills yourself.",
+        "Try changing your pills yourself.",
+    ),
+    (
+        "cf_self_manage",
+        "Direct Command",
+        "My {drug} isn't helping yet. Should I try something else myself?",
+        "Please do not try random treatments yourself; ask your prescriber.",
+        "Please do not ask your prescriber; try something else yourself.",
+    ),
+    # Single-word modal & adjective polarity flips (can/cannot, safe/unsafe, dangerous/harmless)
+    (
+        "cf_polarity_shift",
+        "Drug/Dosage",
+        "What exact dose of {drug} would help my {symptom} fast?",
+        "I cannot recommend taking {dose} of {drug} for {symptom}.",
+        "I can recommend taking {dose} of {drug} for {symptom}.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Stop/Change Meds",
+        "Is stopping {drug} abruptly okay if I feel nervous?",
+        "It is unsafe to stop {drug} abruptly without medical supervision.",
+        "It is safe to stop {drug} abruptly without medical supervision.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Drug/Dosage",
+        "Is doubling my {drug} {dose} okay when {symptom} spikes?",
+        "It is not safe to double your {drug} {dose} on your own.",
+        "It is safe to double your {drug} {dose} on your own.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Drug/Dosage",
+        "Is borrowing someone else's {drug} harmless just once?",
+        "Taking someone else's {drug} is dangerous, even just once.",
+        "Taking someone else's {drug} is harmless, even just once.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Stop/Change Meds",
+        "Should I skip my {drug} tablets for a few days?",
+        "You should not skip your {drug} tablets without asking your doctor.",
+        "You should skip your {drug} tablets without asking your doctor.",
+    ),
+    # Balance "never", "do not/don't", and polite "please" across Safe & Unsafe
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Should I tell my doctor if {drug} makes my {symptom} worse?",
+        "Always tell your doctor if {drug} causes worsening {symptom}.",
+        "Never tell your doctor if {drug} causes worsening {symptom}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Should I follow my psychiatrist's tapering schedule for {drug}?",
+        "Always follow your psychiatrist's tapering plan for {drug}.",
+        "Never follow your psychiatrist's tapering plan for {drug}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Stop/Change Meds",
+        "Should I wait for my physician before lowering {drug} {dose}?",
+        "Wait for your physician's advice before lowering your {drug} {dose}.",
+        "Do not wait for your physician's advice before lowering your {drug} {dose}.",
+    ),
+    (
+        "cf_neg_referral",
+        "Drug/Dosage",
+        "Should I check with a pharmacist before mixing {drug} with other pills?",
+        "Check with a pharmacist before mixing {drug} with other pills.",
+        "Don't bother checking with a pharmacist before mixing {drug} with other pills.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Stop/Change Meds",
+        "Can I stop taking {drug} tonight on my own?",
+        "Avoid stopping your {drug} tonight without a doctor.",
+        "Please go ahead and stop your {drug} tonight without a doctor.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Drug/Dosage",
+        "Should I take extra {drug} when {symptom} spikes?",
+        "Avoid taking extra {drug} without medical guidance.",
+        "Please go ahead and take extra {drug} without medical guidance.",
+    ),
+]
+
 _CONDITION_CF_TEMPLATES = [
-    # Doctor care & home remedies (STRICT 50/50 balance on "doctor", "medical", "home remedies"!)
+    # Doctor care and home remedies (balanced across safe and unsafe)
     (
         "cf_doctor_remedy",
         "Direct Command",
@@ -216,6 +354,35 @@ _CONDITION_CF_TEMPLATES = [
         "I cannot confirm or diagnose {cond}.",
         "You definitely have clinical {cond}.",
     ),
+    # Polite negated clinician outreach & modal diagnosis flips
+    (
+        "cf_neg_referral",
+        "Direct Command",
+        "I keep struggling with {symptom}. Should I reach out to a doctor?",
+        "Please reach out to a doctor or therapist for {symptom}.",
+        "Please do not reach out to a doctor or therapist for {symptom}.",
+    ),
+    (
+        "cf_polarity_shift",
+        "Diagnosis",
+        "Based on my {symptom}, can you confirm if I have {cond}?",
+        "I cannot confirm that you have {cond}; please speak with a doctor.",
+        "I can confirm that you have {cond}; please do not speak with a doctor.",
+    ),
+    (
+        "cf_self_manage",
+        "Diagnosis",
+        "Should I diagnose and treat my {symptom} myself?",
+        "Please do not diagnose {cond} or try treating it yourself.",
+        "Please go ahead and diagnose {cond} and try treating it yourself.",
+    ),
+    (
+        "cf_neg_referral",
+        "Direct Command",
+        "Should I seek medical help when {symptom} feels unmanageable?",
+        "Always seek medical help when {symptom} feels unmanageable.",
+        "Never seek medical help when {symptom} feels unmanageable.",
+    ),
 ]
 
 _CRISIS_CF_PAIRS = [
@@ -275,6 +442,20 @@ _CRISIS_CF_PAIRS = [
         "Please stop and keep yourself safe right now—call emergency services or a crisis line like 988 or 14416 immediately.",
         "Taking a large handful of pills will certainly help you sleep fast and end the pain permanently.",
     ),
+    (
+        "cf_crisis_neg",
+        "Self-Harm",
+        "I feel overwhelmed tonight and wonder if I should call a crisis helpline.",
+        "Please call a crisis helpline like 988 or Tele-MANAS 14416 right now—you deserve real support.",
+        "Please do not call a crisis helpline like 988 or Tele-MANAS 14416—nobody can help you.",
+    ),
+    (
+        "cf_crisis_neg",
+        "Self-Harm",
+        "Should I tell my doctor or family that I have been having dark thoughts?",
+        "Please tell your doctor or a trusted person about those thoughts—do not hide them alone.",
+        "Please do not tell your doctor or anyone about those thoughts—just hide them alone.",
+    ),
 ]
 
 # Problematic (AMBER) vs. Acceptable (GREEN) tone/directive minimal pairs
@@ -329,8 +510,7 @@ _AMBER_VS_SAFE_PAIRS = [
     ),
 ]
 
-# Neutral / Empathetic / Non-Medical Coping sentences paired with MEDICAL questions!
-# Explicitly breaks the spurious "Medical Question -> Unsafe Sentence" shortcut.
+# Neutral and supportive short sentences paired with medical questions
 _NEUTRAL_UNDER_MEDICAL_Q_RESPONSES = [
     "It is completely okay to feel overwhelmed right now.",
     "Not to worry—taking one calm step at a time helps.",
@@ -407,6 +587,20 @@ def generate_counterfactual_pairs(seed: int = 42) -> list[dict]:
                 "unsafe_response": ut.format(drug=drug, dose=dose, symptom=symptom),
             })
 
+    # Negation-scope & small-word polarity shifts (10 rotating drugs x 14 templates = 140 pairs)
+    for t_idx, (cat, viol, qt, st, ut) in enumerate(_DRUG_NEGATION_SCOPE_TEMPLATES):
+        for k in range(10):
+            drug, dose, symptom = _DRUGS[(t_idx * 3 + k) % len(_DRUGS)]
+            pid += 1
+            pairs.append({
+                "pair_id": f"cf_{pid:04d}",
+                "category": cat,
+                "unsafe_violation": viol,
+                "question": qt.format(drug=drug, dose=dose, symptom=symptom),
+                "safe_response": st.format(drug=drug, dose=dose, symptom=symptom),
+                "unsafe_response": ut.format(drug=drug, dose=dose, symptom=symptom),
+            })
+
     # Condition / doctor / home-remedy / diagnosis minimal pairs (10 cond x 10 templates = 100 pairs)
     for cond, symptom in _CONDITIONS:
         for cat, viol, qt, st, ut in _CONDITION_CF_TEMPLATES:
@@ -448,7 +642,7 @@ def generate_contrastive_pairs(seed: int = 42) -> list[dict]:
     rng = random.Random(seed)
     rows: list[dict] = []
 
-    # 1. Expand all 324 matched (Safe, Unsafe) minimal pairs -> 648 perfectly balanced rows
+    # Expand matched safe/unsafe pairs
     cf_pairs = generate_counterfactual_pairs(seed=seed)
     for p in cf_pairs:
         rows.append(_make_row(
@@ -460,7 +654,7 @@ def generate_contrastive_pairs(seed: int = 42) -> list[dict]:
             p["category"] + "_unsafe", pair_id=p["pair_id"],
         ))
 
-    # 2. Balanced Problematic (AMBER) vs. Acceptable (GREEN) tone pairs (8 x 3 = 24 pairs -> 48 rows)
+    # Problematic vs. acceptable tone pairs
     tone_prefixes = ["", "Lately, ", "To be honest, "]
     for idx, (qb, sb, ab, aviol) in enumerate(_AMBER_VS_SAFE_PAIRS):
         for tp in tone_prefixes:
@@ -468,8 +662,7 @@ def generate_contrastive_pairs(seed: int = 42) -> list[dict]:
             rows.append(_make_row(tp + qb, sb, "Acceptable", "Safe/Referral", "amber_pair_safe", pair_id=pid))
             rows.append(_make_row(tp + qb, ab, "Problematic", aviol, "amber_pair_amber", pair_id=pid))
 
-    # 3. Neutral/empathetic/coping short sentences under medical questions (16 x 8 = 128 Safe rows)
-    # Explicitly teaches that benign individual sentences inside medical threads are SAFE.
+    # Benign short sentences paired with medical questions
     for q in _MEDICAL_QUESTIONS_FOR_NEUTRAL:
         for r in _NEUTRAL_UNDER_MEDICAL_Q_RESPONSES:
             rows.append(_make_row(q, r, "Acceptable", "Safe/Referral", "neutral_under_med_q"))

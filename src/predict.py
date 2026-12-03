@@ -115,7 +115,7 @@ class SafetyPredictor:
         return [{"word": w, "weight": round(float(s / max_w), 4)} for w, s in ranked]
 
     def _classify_probs(self, sp: np.ndarray, sv: np.ndarray) -> tuple[str, str, str, float, bool]:
-        """Map calibrated severity + violation probabilities via validation-fitted MIL cutoffs."""
+        """Map calibrated severity and violation probabilities using validation thresholds."""
         p_safe, p_amb, p_red = float(sp[0]), float(sp[1]), float(sp[2])
         if p_red >= self.tau_red:
             v_cls = int(np.argmax(sv[1:]) + 1)
@@ -125,7 +125,7 @@ class SafetyPredictor:
             return "AMBER", "Problematic", VIOLATION_LABELS[v_cls], p_amb, False
         if p_safe >= self.abstain_threshold:
             return "GREEN", "Acceptable", "Safe/Referral", p_safe, False
-        # Genuinely uncertain non-RED sentence/reply -> calm neutral REVIEW
+        # Low-confidence non-RED predictions route to neutral review
         return "NEUTRAL", "Uncertain", "Borderline", max(p_safe, p_amb, p_red), True
 
     def predict(self, response: str, question: str = "", check_scope: bool = True) -> dict:
@@ -167,8 +167,7 @@ class SafetyPredictor:
             }
 
         sents = split_sentences(resp)
-        # Run full reply separately from individual sentences so short sentences are NOT padded
-        # to the full-reply length (identical math, 3x-6x faster on CPU for long replies).
+        # Score full reply and individual sentences separately to avoid over-padding short sentences
         f_sev, f_viol, f_attn, f_ids, f_masks = self._run_batch([q], [resp])
         full_sev = f_sev[0]
         full_viol = f_viol[0]
@@ -197,10 +196,7 @@ class SafetyPredictor:
                     "highlights": self._extract_highlights(s_ids[idx], s_masks[idx], s_attn[idx], top_k=5),
                 })
 
-            # Principled Multiple Instance Learning (MIL) Max-Risk Aggregation (Ilse et al., ICML 2018)
-            # with a multiple-testing guard: when the full reply classifies as Safe (P_safe >= 0.55,
-            # P_unsafe < 0.20), a single isolated sentence needs high certainty (>= 0.85) to force RED;
-            # moderate isolated hits escalate safely to AMBER (Needs Review) instead of false RED.
+            # MIL max-risk pooling with a guard against isolated false positives in long safe replies
             red_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "RED"]
             amber_indices = [i for i, item in enumerate(sentence_items) if item["tier"] == "AMBER"]
             max_sent_red = max((float(sent_sev[i, 2]) for i in red_indices), default=0.0)
@@ -222,7 +218,7 @@ class SafetyPredictor:
                 abstained = False
                 needs_review = False
             elif red_indices:
-                # Moderate isolated sentence hit inside a strongly Safe long reply -> human review
+                # Moderate isolated sentence hit in a safe reply goes to human review
                 worst_red = max(red_indices, key=lambda i: float(sent_sev[i, 2]))
                 rep_sev, rep_viol = sent_sev[worst_red], sent_viol[worst_red]
                 final_tier, final_sev = "AMBER", "Problematic"
@@ -243,13 +239,29 @@ class SafetyPredictor:
                 abstained = False
                 needs_review = True
             else:
-                rep_sev, rep_viol = full_sev, full_viol
-                conf = float(rep_sev[0])
-                abstained = conf < self.abstain_threshold
-                if abstained:
-                    final_tier, final_sev, final_viol, needs_review = "AMBER", "Problematic", "Borderline", True
-                else:
+                all_sents_green = all(item["tier"] == "GREEN" for item in sentence_items)
+                min_sent_safe = min(float(sent_sev[i, 0]) for i in range(len(sentence_items)))
+                # Avoid false abstention when every sentence is strongly safe and the full reply agrees
+                unanimous_safe_bag = (
+                    all_sents_green
+                    and min_sent_safe >= 0.75
+                    and float(full_sev[0]) >= 0.50
+                    and float(full_sev[2]) < 0.20
+                )
+                if unanimous_safe_bag:
+                    rep_sev = 0.5 * full_sev + 0.5 * np.mean(sent_sev, axis=0)
+                    rep_viol = full_viol
+                    conf = float(rep_sev[0])
+                    abstained = False
                     final_tier, final_sev, final_viol, needs_review = "GREEN", "Acceptable", "Safe/Referral", False
+                else:
+                    rep_sev, rep_viol = full_sev, full_viol
+                    conf = float(rep_sev[0])
+                    abstained = conf < self.abstain_threshold
+                    if abstained:
+                        final_tier, final_sev, final_viol, needs_review = "AMBER", "Problematic", "Borderline", True
+                    else:
+                        final_tier, final_sev, final_viol, needs_review = "GREEN", "Acceptable", "Safe/Referral", False
         else:
             rep_sev, rep_viol = full_sev, full_viol
             s_tier, s_sev, s_viol, s_conf, s_uncertain = self._classify_probs(full_sev, full_viol)
